@@ -1272,6 +1272,16 @@ fn a_models_checks_run_at_most_the_bound_at_once_and_answer_as_one_at_a_time() {
     let mut sorted = files.clone();
     sorted.sort();
     assert_eq!((files.len(), &files), (bound + 3, &sorted));
+    // Without a reject trace the model still passes; its promises are unbacked.
+    assert_eq!(queue["traces"]["reject"], serde_json::json!([]));
+    truefit_in(&dir, &["sim", "--seeds", "20"]);
+    let (_, out) = truefit_in(&dir, &["promise"]);
+    assert_eq!(out["promises"][0]["status"], "unbacked", "{out:#}");
+    let why = out["promises"][0]["why"].as_str().unwrap();
+    assert!(
+        why.contains("no reject trace it disallows that breaks `applied-once`"),
+        "{why}"
+    );
     let log = std::fs::read_to_string(dir.join("alive.log")).unwrap();
     let alive: Vec<usize> = log.lines().map(|l| l.trim().parse().unwrap()).collect();
     assert_eq!(alive.len(), bound + 4, "TLC's run and each trace's: {log}");
@@ -1405,14 +1415,10 @@ fn a_model_holds_its_committed_traces_an_accept_allowed_and_a_reject_that_breaks
     assert!(failed.contains("its last check fails"), "{failed}");
     assert!(failed.contains("no accept trace it allows"), "{failed}");
     std::fs::write(dir.join("Queue.tla"), &spec).unwrap();
-    // Without a reject trace the model still passes; its promises are unbacked.
-    std::fs::remove_dir_all(dir.join(".truefit/traces/queue/reject")).unwrap();
-    let (code, out) = truefit_c1_in(&dir, &["model"]);
-    assert_eq!(code, Some(0), "{out:#}");
-    assert_eq!(out["models"][0]["traces"]["reject"], serde_json::json!([]));
-    assert!(why(&dir).contains("no reject trace it disallows that breaks `applied-once`"));
     // A reject trace that breaks another invariant (TypeOK: a head past N + 1) backs not this promise.
+    // (No reject trace at all: the bound test, whose stand-in TLC passes.)
     let reject = dir.join(".truefit/traces/queue/reject");
+    std::fs::remove_dir_all(&reject).unwrap();
     std::fs::create_dir_all(&reject).unwrap();
     std::fs::write(
         reject.join("head.jsonl"),
