@@ -74,6 +74,15 @@
       "suite": "rust",
       "suite_seconds": 23.106,
       "test": "truefit::cli::model_checks_the_sample_with_the_pinned_tlc_two_at_once_each_in_its_own_temp_dir_and_names_a_broken_property"
+    },
+    {
+      "hash": "a4f8f11a45da1763",
+      "kind": "slow-test",
+      "reason": "Its time is 12 real TLC runs in 3 truefit model calls, each a verdict only real TLC gives: a weakened property that lets the reject trace through, a too-strict guard that disallows the accept trace, and a reject trace breaking TypeOK not AppliedOnce; the no-reject-trace case already moved to the stand-in TLC bound test.",
+      "seconds": 4.685,
+      "suite": "rust",
+      "suite_seconds": 22.896,
+      "test": "truefit::cli::a_model_holds_its_committed_traces_an_accept_allowed_and_a_reject_that_breaks_the_promise"
     }
   ],
   "kept_files": [
