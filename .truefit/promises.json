@@ -40,6 +40,12 @@
     "summary": "src/contract.rs was changed by 2 fixes in 180 days, and no registered promise's check covers it",
     "why": "Neither commit fixes a broken behaviour in src/contract.rs: bbcadcb5 (truefit#10) adds a git() helper for history reading, cffef13d adds the [promises]/[[promise]] config fields and wires promise faults into load. Both are feature additions that touch the config loader; they keep no promise of their own."
   },
+  "4ac1cd820950": {
+    "kind": "fixed-often",
+    "mark": "not",
+    "summary": "src/contract.rs was changed by 2 fixes in 180 days, and no registered promise's check covers it",
+    "why": "No promise: both changes to src/contract.rs are feature plumbing, not fixes of a broken behaviour. truefit#10 (bbcadcb5) added a git() helper that history.rs uses to read the log; cffef13d added the [promises]/[[promise]] fields to Config and wired promise::faults into load for the new registry. Neither restores an order, an at-most-once or a forbidden state."
+  },
   "5234f9e14dbe": {
     "kind": "fixed-often",
     "mark": "not",
