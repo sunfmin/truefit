@@ -10,9 +10,6 @@
       "ADR 0013"
     ]
   },
-  "rust-toolchain.toml": {
-    "local_refs": 1
-  },
   "src/history.rs": {
     "local_refs": 2
   },
