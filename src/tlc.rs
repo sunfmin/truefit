@@ -148,9 +148,15 @@ pub fn run(
         read: read(&output),
         completed: output.contains("Model checking completed. No error has been found."),
         output,
-        seconds: (start.elapsed().as_secs_f64() * 100.0).round() / 100.0,
+        seconds: hundredths(start.elapsed()),
         exit,
     })
+}
+
+/// A run's time in seconds, to the hundredth: short enough to read, and a
+/// run under a second is still not 0.
+fn hundredths(d: Duration) -> f64 {
+    (d.as_secs_f64() * 100.0).round() / 100.0
 }
 
 /// A fresh directory for one TLC run's files, outside the repo.
@@ -332,6 +338,13 @@ pub fn constants(config: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_runs_seconds_are_its_time_to_the_hundredth() {
+        assert_eq!(hundredths(Duration::from_millis(2346)), 2.35);
+        assert_eq!(hundredths(Duration::from_millis(4)), 0.0);
+        assert_eq!(hundredths(Duration::from_millis(6)), 0.01);
+    }
 
     #[test]
     fn json_becomes_tla_values() {
