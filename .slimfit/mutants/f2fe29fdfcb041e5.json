@@ -1,0 +1,22 @@
+{
+  "tree": "e4050aa702a4f0808407e962a94e06076fce14c6+d1fba762150c532c",
+  "picker": "codex:01a225a0-e7a3-78a1-b257-cd28de030b69:default",
+  "author": "claude-code:d4f78806-8815-5878-8a12-09700751af74:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/tlc.rs:28:38: replace == with != in install",
+        "why": "The merged test checks rejection of a bad download, but its fresh install can pass even if the cache check rejects a valid jar and accepts a corrupt one.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "tests/cli.rs:1449: tlc_whose_checksum_is_not_the_pinned_one_is_not_installed",
+      "tests/cli.rs:1475: tlc_installs_from_its_source_and_a_missing_home_curl_source_or_java_is_a_fault"
+    ]
+  },
+  "added_lines": 0
+}

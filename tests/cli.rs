@@ -1445,34 +1445,11 @@ fn a_model_past_its_limit_is_timed_out() {
     assert!(out["next"].as_str().unwrap().contains("bounds smaller"));
 }
 
-#[test]
-fn tlc_whose_checksum_is_not_the_pinned_one_is_not_installed() {
-    let home = config("model-home", "");
-    let bad = home.join("bad.jar");
-    std::fs::write(&bad, "not TLC").unwrap();
-    let dir = model_sample("model-bad-tlc", &[]);
-    let out = Command::new(env!("CARGO_BIN_EXE_truefit"))
-        .arg("model")
-        .current_dir(&dir)
-        .env("HOME", &home)
-        .env("TRUEFIT_TLC_FROM", format!("file://{}", bad.display()))
-        .output()
-        .unwrap();
-    assert_eq!(out.status.code(), Some(2));
-    let out: Value = serde_json::from_slice(&out.stdout).unwrap();
-    let fault = out["error"][0]["fault"].as_str().unwrap();
-    assert!(
-        fault.contains("its SHA-256 is") && fault.contains("936a2620"),
-        "{out:#}"
-    );
-    let tlc = home.join(".local/share/truefit/tlc/1.7.4");
-    assert_eq!(std::fs::read_dir(tlc).unwrap().count(), 0);
-}
-
 /// What TLC's install and run cannot reach is a fault naming it, before any
-/// TLC runs: no HOME, no curl, a source curl cannot read, no java.
+/// TLC runs: no HOME, no curl, a source curl cannot read, a jar that is not
+/// the pinned one, no java.
 #[test]
-fn tlc_installs_from_its_source_and_a_missing_home_curl_source_or_java_is_a_fault() {
+fn tlc_installs_from_its_source_and_a_missing_home_curl_source_checksum_or_java_is_a_fault() {
     let dir = model_sample("model-reach", &[]);
     // The pinned TLC in this HOME, installed if it is not yet: a missing trace faults before TLC runs.
     let (code, out) = truefit_in(&dir, &["model", "--trace", "none.jsonl"]);
@@ -1543,6 +1520,15 @@ fn tlc_installs_from_its_source_and_a_missing_home_curl_source_or_java_is_a_faul
     assert!(
         fault_cut.ends_with(": curl exit status: 18") && !fault_cut.contains("SHA-256"),
         "{fault_cut}"
+    );
+    assert_eq!(std::fs::read_dir(&tlc).unwrap().count(), 0);
+    // A jar whose checksum is not the pinned one is not installed.
+    let bad = home.join("bad.jar");
+    std::fs::write(&bad, "not TLC").unwrap();
+    let fault_sum = fault(Some(&home), &bin, &bad);
+    assert!(
+        fault_sum.contains("its SHA-256 is") && fault_sum.contains("936a2620"),
+        "{fault_sum}"
     );
     assert_eq!(std::fs::read_dir(&tlc).unwrap().count(), 0);
     // Installed from its source; then there is no java to run it on.
