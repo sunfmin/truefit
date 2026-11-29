@@ -1,0 +1,33 @@
+{
+  "tip": "49a31a159b874e3ea9a7c9c8dc4ec480a1adbfef",
+  "from": "30a6a11254ec8551c0388026f3c741346be449dd",
+  "pool": 68,
+  "drawn": {
+    "rust": [
+      {
+        "name": "src/contract.rs:419:5: replace without_faults -> Option<(&'static str, Option<String>)> with Some((\"\", None))",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/model.rs:190:5: replace bounds -> tlc::Bounds with Default::default()",
+        "outcome": "unviable"
+      },
+      {
+        "name": "src/contract.rs:419:5: replace without_faults -> Option<(&'static str, Option<String>)> with Some((\"xyzzy\", None))",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/tlc.rs:314:5: replace constants -> String with \"xyzzy\".into()",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/tlc.rs:151:66: replace / with % in run",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/tlc.rs:151:49: replace * with + in run",
+        "outcome": "survived"
+      }
+    ]
+  }
+}
