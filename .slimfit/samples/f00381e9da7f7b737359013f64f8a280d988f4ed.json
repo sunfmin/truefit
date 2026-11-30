@@ -1,0 +1,33 @@
+{
+  "tip": "f00381e9da7f7b737359013f64f8a280d988f4ed",
+  "from": "49a31a159b874e3ea9a7c9c8dc4ec480a1adbfef",
+  "pool": 8,
+  "drawn": {
+    "rust": [
+      {
+        "name": "src/tlc.rs:159:5: replace hundredths -> f64 with 0.0",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/tlc.rs:159:5: replace hundredths -> f64 with -1.0",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/tlc.rs:159:22: replace * with + in hundredths",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/tlc.rs:159:5: replace hundredths -> f64 with 1.0",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/tlc.rs:107:5: replace run -> Result<Run, Vec<Value>> with Ok(Default::default())",
+        "outcome": "unviable"
+      },
+      {
+        "name": "src/tlc.rs:159:39: replace / with % in hundredths",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
