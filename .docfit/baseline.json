@@ -10,9 +10,6 @@
       "ADR 0013"
     ]
   },
-  "src/history.rs": {
-    "local_refs": 2
-  },
   "src/kept.rs": {
     "local_refs": 1
   },

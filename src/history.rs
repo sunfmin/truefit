@@ -39,13 +39,13 @@ pub fn found(root: &Path, config: &Config) -> (Vec<Value>, Vec<String>) {
     (owed, notes)
 }
 
-/// The issues a message names (`#12`, `factum#30`).
+/// The issues a message names (`#12`, `<checkout>#30`).
 fn issues(message: &str) -> Vec<String> {
     let re = regex_lite::Regex::new(r"[\w.-]*#\d+").unwrap();
     re.find_iter(message).map(|m| m.as_str().into()).collect()
 }
 
-/// Each issue's title, as the subject that lands it gives it (`Land factum#30: <title>`).
+/// Each issue's title, as the subject that lands it gives it (`Land <checkout>#30: <title>`).
 fn titles(root: &Path) -> BTreeMap<String, String> {
     let mut titles = BTreeMap::new();
     for subject in host::git(root, &["log", "--format=%s"])
