@@ -115,6 +115,14 @@
       "prod_lines": 631,
       "reason": "Deep enough, one landing after truefit#62 moved TLC (install, JVM, run, output, TLA+ values) into tlc.rs. Its interface is seven items (Model, faults, run, unbacked, unreached, files, tasks, plus TRACES) over what a model means to truefit: the [[model]] declaration and its faults, a check backed by committed accept/reject traces run on a bounded pool, the trace module built from records, the inputs digest and record that back a promise, and stale-model tasks. Callers (config, promise, history, next, main) use only those. The only test reaches nothing private but a serde default. The 631 lines are the policy those functions decide. Moving the job pool or the trace-module builder out would add a seam with a single caller and deepen nothing. The 25 commits are mostly the split itself and the features it now hides.",
       "suite": "rust"
+    },
+    {
+      "commits_90d": 19,
+      "commits_total": 19,
+      "file": "src/promise.rs",
+      "prod_lines": 360,
+      "reason": "Deep enough. Its interface is what config, main, next, kept, history, sim and model need of a promise and no more: the [promises] and [[promise]] declarations (Sources, Promise with checks()), their faults, run, tasks, MARKS and same_name; each caller uses one or two. Behind it is the policy of what a promise is to truefit: the check ladder, the concurrent rule needing sim and model, status (kept/unchecked/unreached/unbacked/checked) from sim, model, contract and kept, the candidate sentences in English, Chinese and Japanese, their marks, and the tasks next lists. The 360 lines are that policy and its agent-facing prose. It was already cut where it had a separable concept: prose (sentences, words, hash) and kept (a kept promise's end and grace) live in their own modules. Promise's kept_* fields are pub only for kept.rs, and a nested Kept struct would need serde(flatten), which deny_unknown_fields refuses. The one unit test reaches nothing private but the word lists, against prose::has_any. The 19 commits are features (CJK candidates, kept ends, unbacked models) and the splits themselves, not churn of one seam.",
+      "suite": "rust"
     }
   ],
   "kept_spans": [
