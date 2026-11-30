@@ -58,6 +58,12 @@
     "source": "docs/adr/0001-truefit-holds-the-ties-between-tests-models-and-the-real-system.md:7",
     "why": "a description, history, plan or other systems' behaviour, not a promise truefit makes about its own runs"
   },
+  "5bf8356edddc": {
+    "kind": "fixed-often",
+    "mark": "not",
+    "summary": "src/history.rs was changed by 2 fixes in 180 days, and no registered promise's check covers it",
+    "why": "The fixes keep one promise, src/manual.md's 'a fixed-often one is asked again when a new fix changes its file, not on a commit that is no fix' (truefit#55, f0dc863 keys the mark's hash by the newest fix commit); its check is a test, tests/cli.rs a_file_fixed_twice_is_owed_a_promise_until_a_check_covers_it_or_it_is_marked_*, whose code truefit cannot see. truefit#10's commits (bbcadcb, 9c3b87f, 8c60820) add and cut the feature itself and keep no promise of their own."
+  },
   "6b61b16fbe81": {
     "mark": "promise",
     "sentence": "A cut needs only `gh` logged in as a user who may push truefit and dispatch the tap's workflow; no tap token on the host.",
