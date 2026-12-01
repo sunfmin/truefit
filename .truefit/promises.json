@@ -40,6 +40,12 @@
     "summary": "src/contract.rs was changed by 2 fixes in 180 days, and no registered promise's check covers it",
     "why": "Neither commit fixes a broken behaviour in src/contract.rs: bbcadcb5 (truefit#10) adds a git() helper for history reading, cffef13d adds the [promises]/[[promise]] config fields and wires promise faults into load. Both are feature additions that touch the config loader; they keep no promise of their own."
   },
+  "454a79ff2156": {
+    "kind": "fixed-often",
+    "mark": "not",
+    "summary": "src/main.rs was changed by 2 fixes in 180 days, and no registered promise's check covers it",
+    "why": "Both truefit#10 changes to src/main.rs are argument parsing for the then-new `truefit promise --mark ... --why <reason>` (accepting --why, then not refusing a lone --why's empty rest); feature wiring, not an order, at-most-once or never-reached state the system keeps. The CLI's argument handling is covered by tests/cli.rs, a test truefit cannot see."
+  },
   "4ac1cd820950": {
     "kind": "fixed-often",
     "mark": "not",
