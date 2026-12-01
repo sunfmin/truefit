@@ -274,7 +274,7 @@ fn candidates(root: &Path, config: &Config, found: &[Value]) -> (Vec<Value>, Vec
 fn sentences(root: &Path, config: &Config) -> Vec<Value> {
     let mut found = Vec::new();
     for glob in &config.promises.sources {
-        for file in crate::next::expand(root, glob) {
+        for file in crate::glob::expand(root, glob) {
             let text = std::fs::read_to_string(root.join(&file)).unwrap_or_default();
             for (line, s) in split(&text) {
                 if has_any(&s, WORDS) {

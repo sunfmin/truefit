@@ -1,0 +1,40 @@
+{
+  "tree": "5f210c0a9946fac7de108408db24c9c0a42113ae+d1fba762150c532c",
+  "picker": "codex:01a22ff0-286d-7f92-bc80-d505c43a4610:default",
+  "author": "claude-code:35b97266-d621-5e3e-87e8-9939fcc6a652:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/contract.rs:435:69: replace && with || in tasks",
+        "why": "Tests that use one stand-in glob per path may miss duplicate no-contract tasks when two globs overlap.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/contract.rs:502:16: replace > with >= in stale",
+        "why": "Tests with clearly fresh or expired runs may miss a contract becoming stale exactly at fresh_days.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/glob.rs:10:58: replace && with || in expand",
+        "why": "Tests using normalized patterns may miss a leading ./ or repeated separators changing the returned paths.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/glob.rs:49:32: replace && with || in below",
+        "why": "Tests that exercise ** only in visible directories may miss matches leaking in from hidden subtrees.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/history.rs:81:13: delete match arm (\"sim\", Some(sim)) in covered",
+        "why": "History tests using model ties may miss a file covered only by a simulation's code glob disappearing from coverage.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 226
+}

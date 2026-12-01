@@ -431,7 +431,7 @@ fn kept(root: &Path, seed: &str) -> Option<Value> {
 
 /// Every kept seed, by name; a file in .truefit/seeds/ that is no record is none.
 pub fn all_kept(root: &Path) -> Vec<(String, Value)> {
-    let mut names = crate::next::entries(&root.join(SEEDS));
+    let mut names = crate::glob::entries(&root.join(SEEDS));
     names.sort();
     names
         .iter()
