@@ -380,7 +380,7 @@ impl Standin {
         let canon = |w: &str| find(root, w)?.canonicalize().ok();
         let under: Vec<String> = standins
             .iter()
-            .flat_map(|g| crate::next::expand(root, g))
+            .flat_map(|g| crate::glob::expand(root, g))
             .collect();
         let named = |w: &str| {
             if let Some(c) = canon(w).filter(|_| w.contains('/')) {

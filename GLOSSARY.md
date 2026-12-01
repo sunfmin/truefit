@@ -13,3 +13,5 @@
 - **Promise**: a sentence the system's SPEC, README or ADRs say of its behaviour ("never", "exactly once", "at most one", "within N seconds"), registered by its invariant's name and tied to the checks that keep it: test, contract, sim, model, cheapest first (the **ladder**). One a named check never reached, or none checks, fails; one about what runs at once or in an order the system does not choose needs a simulation and a model.
 - **Candidate**: a sentence with a promise word, not yet marked a promise or not. It is marked by its **hash**: of its words without Markdown marks, so rewrapping or bolding it keeps its mark (`src/prose.rs`, which also reads a document into sentences).
 - **Tie**: any of the above that binds a test or a model to the real system.
+- **Task**: what `truefit next` answers: a kind, evidence, steps and an accept command, in slimfit's shape. Each tie's module says its own tasks (`contract::tasks`, `sim::tasks`, `model::tasks`, `promise::tasks`, `history::tasks`); `src/next.rs` only gathers and counts them.
+- **Glob**: a path pattern in `truefit.toml` (`*`, `?`, `**`, a directory for its files), expanded under the repo by `src/glob.rs`.

@@ -216,7 +216,7 @@ fn paths(root: &Path, m: &Model) -> Result<(PathBuf, PathBuf), Vec<Value>> {
 /// The traces committed under `TRACES/<name>/<kind>/`, sorted.
 fn traces(root: &Path, name: &str, kind: &str) -> Vec<String> {
     let dir = format!("{TRACES}/{name}/{kind}");
-    let mut files: Vec<String> = crate::next::entries(&root.join(&dir))
+    let mut files: Vec<String> = crate::glob::entries(&root.join(&dir))
         .into_iter()
         .filter(|n| !n.starts_with('.'))
         .map(|n| format!("{dir}/{n}"))

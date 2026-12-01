@@ -4,6 +4,7 @@
 mod config;
 mod contract;
 mod date;
+mod glob;
 mod history;
 mod host;
 mod kept;

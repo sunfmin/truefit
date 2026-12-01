@@ -80,7 +80,7 @@ fn covered(root: &Path, config: &Config) -> Vec<String> {
             ("model", _) => files.extend(crate::model::files(&config.model, arg).map(String::from)),
             ("sim", Some(sim)) => {
                 files.extend(sim.run.iter().filter(|f| root.join(f).is_file()).cloned());
-                files.extend(sim.code.iter().flat_map(|g| crate::next::expand(root, g)));
+                files.extend(sim.code.iter().flat_map(|g| crate::glob::expand(root, g)));
             }
             _ => {}
         }

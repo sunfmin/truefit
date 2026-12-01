@@ -78,7 +78,7 @@ pub fn judge(root: &Path, p: &Promise, reason: &str, report: &mut Value) -> (&'s
         report["until"] = d.as_str().into();
     }
     for glob in &p.kept_while_absent {
-        if let Some(f) = crate::next::expand(root, glob).first() {
+        if let Some(f) = crate::glob::expand(root, glob).first() {
             return ("unchecked", ended(format!("{f} exists (`{glob}`)")));
         }
     }
