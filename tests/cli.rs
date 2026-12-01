@@ -1752,7 +1752,7 @@ fn promises_are_checked_and_reached_unreached_unchecked_or_kept() {
         .unwrap();
     assert_eq!(task["evidence"]["promises"][0]["promise"], "applied-once");
     assert_eq!(task["summary"], "model queue does not back applied-once");
-    let (code, _) = truefit_in(&dir, &["model"]);
+    let (code, _) = truefit_c1_in(&dir, &["model"]);
     assert_eq!(code, Some(0));
     let (code, out) = truefit_in(&dir, &["promise"]);
     assert_eq!(code, Some(1));
