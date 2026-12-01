@@ -1,0 +1,7 @@
+{
+  "tree": "c59ead50ef2d5a46236d50299b6e2f26ff80cd5f+d1fba762150c532c",
+  "picker": "codex:01a22fef-eb84-79e2-b4fb-bbacc46fe8bd:default",
+  "author": "claude-code:36286213-d24e-54d0-9a5f-f1c4bef438b0:opus",
+  "none": "The change only shortens an issue-format hint, and both candidates replace the entire fault list without isolating the changed hint.",
+  "added_lines": 1
+}

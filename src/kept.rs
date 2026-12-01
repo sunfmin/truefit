@@ -50,7 +50,7 @@ pub fn faults(p: &Promise) -> Vec<Value> {
     {
         faults.push(fault(
             format!("promise `{n}`: kept_until_issue \"{i}\" is no issue"),
-            "name the issue whose work adds the check as <checkout>#<n>, e.g. rollmind#80",
+            "name the issue whose work adds the check as <checkout>#<n>",
         ));
     }
     if p.kept_while_absent.iter().any(|g| g.trim().is_empty()) {
