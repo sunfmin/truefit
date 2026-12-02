@@ -1,0 +1,33 @@
+{
+  "tip": "cb48aae98f97de8e37f152b0cc0b8c66645ab80f",
+  "from": "f00381e9da7f7b737359013f64f8a280d988f4ed",
+  "pool": 70,
+  "drawn": {
+    "rust": [
+      {
+        "name": "src/glob.rs:65:5: replace entries -> Vec<String> with vec![\"xyzzy\".into()]",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/contract.rs:509:9: replace && with || in stale",
+        "outcome": "unviable"
+      },
+      {
+        "name": "src/glob.rs:75:9: delete match arm (None, None) in wild",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/glob.rs:74:5: replace wild -> bool with true",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/glob.rs:57:5: replace join -> String with \"xyzzy\".into()",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/glob.rs:9:5: replace expand -> Vec<String> with vec![\"xyzzy\".into()]",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
