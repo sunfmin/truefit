@@ -1024,7 +1024,8 @@ fn model_sample(tag: &str, seeds: &[&str]) -> PathBuf {
     dir
 }
 
-/// truefit#13: under SYMMETRY, `states` is TLC's final count of distinct states.
+/// Under SYMMETRY, `states` is TLC's final count of distinct states (it once
+/// answered 129 where TLC counted 892,402).
 #[test]
 fn model_states_are_tlcs_distinct_states_under_symmetry() {
     let dir = sample("symmetry", "symmetry");
@@ -1042,7 +1043,7 @@ fn model_states_are_tlcs_distinct_states_under_symmetry() {
     assert!(seconds > 0.0 && seconds < 60.0, "{out:#}");
 }
 
-/// truefit#15: TLC unpacks each standard module it reads into java.io.tmpdir
+/// TLC unpacks each standard module it reads into java.io.tmpdir
 /// (`Naturals.tla` there) and deletes it on exit, so two runs sharing one read
 /// each other's half-written or deleted modules ("Module-Table lookup
 /// failure"). Each run has its own: the sample's passing check runs twice at
@@ -2043,7 +2044,7 @@ fn a_file_fixed_twice_is_owed_a_promise_until_a_check_covers_it_or_it_is_marked_
         .iter()
         .map(|c| c["fix"].as_str().unwrap())
         .collect();
-    assert_eq!(fixes[0], "ledger#2", "{task:#}");
+    assert_eq!(fixes[0], "fixture#2", "{task:#}");
     assert_eq!(
         fixes[1].len(),
         40,
@@ -2306,7 +2307,7 @@ fn a_kept_promise_is_unchecked_once_a_path_it_waits_for_appears() {
 
 #[test]
 fn a_kept_promise_is_unchecked_once_its_issue_closes_and_kept_while_it_cannot_be_read() {
-    let dir = config("kept-issue", &kept("kept_until_issue = \"rollmind#80\"\n"));
+    let dir = config("kept-issue", &kept("kept_until_issue = \"fixture#80\"\n"));
     let bin = dir.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     let (code, out) = truefit_with_path(&dir, &bin, &["promise"]);
@@ -2315,7 +2316,7 @@ fn a_kept_promise_is_unchecked_once_its_issue_closes_and_kept_while_it_cannot_be
         out["promises"][0]["note"]
             .as_str()
             .unwrap_or("")
-            .contains("whether rollmind#80 is closed is not read"),
+            .contains("whether fixture#80 is closed is not read"),
         "{out:#}"
     );
     let fake = bin.join("factorium");
@@ -2324,7 +2325,7 @@ fn a_kept_promise_is_unchecked_once_its_issue_closes_and_kept_while_it_cannot_be
     std::fs::write(
         &fake,
         format!(
-            "#!/bin/sh\n[ \"$1 $2 $3 $4\" = \"issue show rollmind 80\" ] || exit 3\n[ \"$(cat {0})\" = gone ] && exit 1\nprintf '{{\"checkout\":\"rollmind\",\"number\":80,\"status\":\"%s\"}}\\n' \"$(cat {0})\"\n",
+            "#!/bin/sh\n[ \"$1 $2 $3 $4\" = \"issue show fixture 80\" ] || exit 3\n[ \"$(cat {0})\" = gone ] && exit 1\nprintf '{{\"checkout\":\"fixture\",\"number\":80,\"status\":\"%s\"}}\\n' \"$(cat {0})\"\n",
             state.display()
         ),
     )
@@ -2341,14 +2342,14 @@ fn a_kept_promise_is_unchecked_once_its_issue_closes_and_kept_while_it_cannot_be
         out["promises"][0]["note"]
             .as_str()
             .unwrap_or("")
-            .contains("answered no status: whether rollmind#80 is closed is not read"),
+            .contains("answered no status: whether fixture#80 is closed is not read"),
         "{out:#}"
     );
     std::fs::write(&state, "closed").unwrap();
     let (code, out) = truefit_with_path(&dir, &bin, &["promise"]);
     assert_eq!(code, Some(1), "{out:#}");
     assert_eq!(out["promises"][0]["status"], "unchecked");
-    assert!(why(&out).contains("rollmind#80 is closed"), "{out:#}");
+    assert!(why(&out).contains("fixture#80 is closed"), "{out:#}");
 }
 
 /// The UTC date `ago` days before today (after it, when negative), as YYYY-MM-DD.
@@ -2460,11 +2461,11 @@ fn a_kept_end_is_declared_rightly_or_exits_2() {
         ("kept = \"k\"\nkept_until = \"soon\"\n", "is no date"),
         ("kept = \"k\"\nkept_until_issue = \"80\"\n", "is no issue"),
         (
-            "kept = \"k\"\nkept_until_issue = \"rollmind#x\"\n",
+            "kept = \"k\"\nkept_until_issue = \"fixture#x\"\n",
             "is no issue",
         ),
         ("kept_while_absent = [\"App\"]\n", "an end of `kept`"),
-        ("kept_until_issue = \"rollmind#80\"\n", "an end of `kept`"),
+        ("kept_until_issue = \"fixture#80\"\n", "an end of `kept`"),
         (
             "kept = \"k\"\nkept_forever = true\nkept_while_absent = [\"App\"]\n",
             "both",
