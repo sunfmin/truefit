@@ -5,6 +5,7 @@
 - **Fault**: a failure a stand-in can answer (a refused edit, an unreachable network), named in its `faults` and held by a contract case whose real side fails the same way. A stand-in with none makes every test through it succeed.
 - **Real run**: a contract's cases run against the real program, outside any gate. Its date is the contract's freshness.
 - **Simulation**: the system's own code run step by step against stand-ins, its order of events and faults chosen from a **seed**; a failing seed reruns exactly.
+- **Kept seed**: a failing seed's record in `.truefit/seeds/<seed>.json` (its steps, its verdict, its last run's verdict, any nondeterminism), rerun first on every `truefit sim`. Its shape is `src/sim.rs`'s alone: other modules ask it (`sim::failing`, `sim::file`, `sim::tasks`), never read the record's fields.
 - **Model**: a specification of the system's design (TLA+), checked by a model checker within bounds.
 - **TLC**: the model checker truefit pins (release and checksum) and runs on a model or a trace. What is TLC's own, its install, its JVM, its config, its output and TLA+'s values, is `src/tlc.rs`; what a model means to truefit (backing a promise, coverage, traces) is `src/model.rs`.
 - **Trace**: what a real or simulated run recorded, checked as a behaviour of the model.
