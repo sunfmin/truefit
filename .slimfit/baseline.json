@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 3282,
+      "prod_lines": 3289,
       "test_lines": 2829,
       "tests": 70,
       "failures": 0,
       "test_seconds": 0.012,
-      "covered_lines": 2592,
+      "covered_lines": 2600,
       "uncovered_lines": 0
     }
   },
@@ -107,6 +107,12 @@
       "test": "truefit::bin/truefit::sim::tests::new_seeds_differ_and_stay_below_2_32",
       "hash": "2ca5ee73dc9b3f18",
       "reason": "sim_runs_20_new_seeds_by_default asserts only that 20 seeds ran; that seeds stay below 2^32, that 50 are distinct, and that new_seed is a pure function of (base, n) are asserted nowhere else, and a binary run draws its base from entropy so it cannot check them"
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::cli::a_stand_in_behind_a_wrapper_is_the_run_word_under_standins",
+      "hash": "f57dde79e1661b04",
+      "reason": "No assertion maps: it checks a wrapped stand-in's run word in next's tasks and that its no_faults sha256 tracks the stand-in, not the wrapper; the overlapping test checks fact_limit timeouts killing a ready/version command's children. Their truefit.toml setups conflict (wrapper + fake scripts vs. hanging ready/version), and a merge would hide which behaviour failed."
     }
   ],
   "kept_files": [
@@ -166,7 +172,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 10,
-      "test_seconds": 21.181
+      "test_seconds": 22.075
     }
   }
 }
