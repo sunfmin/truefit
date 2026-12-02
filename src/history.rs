@@ -154,19 +154,15 @@ fn fixed_often(root: &Path, config: &Config) -> Option<Vec<Value>> {
 /// break and no registered promise names.
 fn failing_seeds(root: &Path, config: &Config) -> Vec<Value> {
     let mut by: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for (seed, k) in crate::sim::all_kept(root) {
-        if let Some(inv) = k["last"]["invariant"]
-            .as_str()
-            .filter(|_| k["last"]["verdict"] == "fail")
-            && !config.promise.iter().any(|p| same_name(&p.name, inv))
-        {
-            by.entry(inv.into()).or_default().push(seed);
+    for (seed, inv) in crate::sim::failing(root) {
+        if !config.promise.iter().any(|p| same_name(&p.name, &inv)) {
+            by.entry(inv).or_default().push(seed);
         }
     }
     by.into_iter().map(|(inv, seeds)| {
         let hash = hash(&format!("failing-seed-promise {inv}"));
         let mut files = vec![CONFIG.to_string()];
-        files.extend(seeds.iter().map(|s| format!("{}/{s}.json", crate::sim::SEEDS)));
+        files.extend(seeds.iter().map(|s| crate::sim::file(s)));
         json!({
             "kind": "failing-seed-promise",
             "summary": format!("kept seed {} breaks invariant {inv}, which no registered promise names", seeds.join(", ")),

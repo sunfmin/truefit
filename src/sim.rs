@@ -421,7 +421,8 @@ fn rerun_command(seed: &str) -> String {
     format!("truefit sim --seed {seed}")
 }
 
-fn file(seed: &str) -> String {
+/// Where seed `seed` is kept, relative to the repo.
+pub fn file(seed: &str) -> String {
     format!("{SEEDS}/{seed}.json")
 }
 
@@ -430,13 +431,22 @@ fn kept(root: &Path, seed: &str) -> Option<Value> {
 }
 
 /// Every kept seed, by name; a file in .truefit/seeds/ that is no record is none.
-pub fn all_kept(root: &Path) -> Vec<(String, Value)> {
+fn all_kept(root: &Path) -> Vec<(String, Value)> {
     let mut names = crate::glob::entries(&root.join(SEEDS));
     names.sort();
     names
         .iter()
         .filter_map(|n| n.strip_suffix(".json"))
         .filter_map(|s| Some((s.to_string(), kept(root, s)?)))
+        .collect()
+}
+
+/// Each kept seed whose last run broke an invariant, with that invariant.
+pub fn failing(root: &Path) -> Vec<(String, String)> {
+    all_kept(root)
+        .into_iter()
+        .filter(|(_, k)| k["last"]["verdict"] == "fail")
+        .filter_map(|(seed, k)| Some((seed, k["last"]["invariant"].as_str()?.to_string())))
         .collect()
 }
 

@@ -1,0 +1,28 @@
+{
+  "tree": "112193b28c8e8bdc5966bcd4f2f72404ae786978+d1fba762150c532c",
+  "picker": "codex:01a2352e-ac0a-7582-8e07-e4cafbe1b7c8:default",
+  "author": "claude-code:28446afc-1a7f-546e-868d-c8d6dfa1dc37:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/history.rs:158:12: delete ! in failing_seeds",
+        "why": "A test that reports an unregistered invariant may leave suppression for an already registered promise unchecked.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/sim.rs:448:47: replace == with != in failing",
+        "why": "A test with a currently failing seed may leave the exclusion of recovered seeds that still carry an invariant name unchecked.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/sim.rs:446:5: replace failing -> Vec<(String, String)> with vec![(\"xyzzy\".into(), \"xyzzy\".into())]",
+        "why": "A test that checks only the finding kind could miss a fabricated invariant name and seed file path.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 13
+}
