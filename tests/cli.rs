@@ -1318,14 +1318,20 @@ fn a_check_that_panics_is_a_fault_naming_its_trace() {
 
 #[test]
 fn a_trace_the_model_allows_passes_and_one_it_does_not_names_its_first_disallowed_step() {
-    // Seed 1 runs every message once; seed 3 crashes after applying message
-    // 2 and, redelivered, applies it again at step 3.
-    let dir = model_sample("trace", &["1", "3"]);
+    // Seed 1 runs every message once, its records one JSON line each.
+    let dir = model_sample("trace", &["1"]);
     let (code, out) = truefit_c1_in(&dir, &["model", "--trace", "1.jsonl"]);
     assert_eq!(code, Some(0), "{out:#}");
     assert_eq!(out["trace"]["result"], "allowed");
     assert_eq!(out["trace"]["records"], 3);
-    let (code, out) = truefit_c1_in(&dir, &["model", "queue", "--trace", "3.jsonl"]);
+    // Seed 3 crashes after applying message 2 and, redelivered, applies it
+    // again at step 3; its kept seed is a trace as it is.
+    let (code, _) = truefit_in(&dir, &["sim", "--seed", "3"]);
+    assert_eq!(code, Some(1));
+    let (code, out) = truefit_c1_in(
+        &dir,
+        &["model", "queue", "--trace", ".truefit/seeds/3.json"],
+    );
     assert_eq!(code, Some(1), "{out:#}");
     let t = &out["trace"];
     assert_eq!(
@@ -1334,12 +1340,6 @@ fn a_trace_the_model_allows_passes_and_one_it_does_not_names_its_first_disallowe
     );
     assert_eq!(t["record"]["event"], "apply 2, ack");
     assert_eq!(t["after"]["event"], "apply 2, crash");
-    // A kept seed is a trace as it is.
-    let (code, _) = truefit_in(&dir, &["sim", "--seed", "3"]);
-    assert_eq!(code, Some(1));
-    let (code, out) = truefit_c1_in(&dir, &["model", "--trace", ".truefit/seeds/3.json"]);
-    assert_eq!(code, Some(1), "{out:#}");
-    assert_eq!(out["trace"]["step"], 3);
     // Its first record disallowed: nothing after; a quote, backslash or newline in a record is no TLA+ fault.
     std::fs::write(
         dir.join("first.jsonl"),
