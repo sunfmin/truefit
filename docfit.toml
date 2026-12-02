@@ -1,3 +1,4 @@
+not_issue_refs = ["fixture"]
 ignore = ["src/manual.md", "testdata/**"]
 
 # This repo's documents, each under its kind (`docfit check --help`).
