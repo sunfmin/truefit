@@ -137,6 +137,12 @@
     "source": "docs/adr/0003-releases-are-signed-and-notarized-by-the-taps-workflow.md:22",
     "why": "a description, history, plan or other systems' behaviour, not a promise truefit makes about its own runs"
   },
+  "bed362a2657a": {
+    "kind": "fixed-often",
+    "mark": "not",
+    "summary": "src/next.rs was changed by 2 fixes in 180 days, and no registered promise's check covers it",
+    "why": "Neither commit fixes a broken behaviour in src/next.rs: cffef13d (promise registry) and bbcadcb5 (truefit#10) each add a new task source to next's list (promise::tasks, history::tasks), widen the 'nothing' message to name it, and make expand pub for reuse. Feature wiring, no order, at-most-once or never-reached state kept; next's task listing is covered by tests/cli.rs, a test truefit cannot see."
+  },
   "bf287372e1b2": {
     "mark": "not",
     "sentence": "First users, each tie's acceptance proven on one: contracts on factorium and sesame; simulation on factum, then factorium, then guild; models on factum's exactly-once and factorium's heavy queue, then guild.",
