@@ -24,7 +24,7 @@ pub struct Config {
     #[serde(default)]
     pub promises: crate::promise::Sources,
     #[serde(default)]
-    pub promise: Vec<crate::promise::Promise>,
+    pub promise: Vec<crate::promise::Registered>,
 }
 
 /// Reads `root/truefit.toml` and checks every part of it: the config, or each fault in it.

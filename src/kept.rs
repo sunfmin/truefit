@@ -1,14 +1,17 @@
-//! A `kept` promise's end. A promise is kept without a check only while the
+//! A reason's end. A promise is kept without a check only while the
 //! reason it gives still holds: until a date, while no file of a path
 //! exists, until an issue closes, or (`kept_forever`) for good. A `kept`
 //! with none of these is warned for `GRACE_DAYS` after its line last
-//! changed, then reported `unchecked`.
+//! changed, then reported `unchecked`. So is a concurrent promise's `why`
+//! for a check cheaper than `sim` and `model`: until a date or an issue
+//! (`why_until`), or for good (`why_forever`); with neither, it holds
+//! `[promises] why_grace_days` after the promise's registration.
 
 use crate::config::CONFIG;
 use crate::date;
 use crate::fault;
 use crate::host;
-use crate::promise::Promise;
+use crate::promise::{Promise, Registered};
 use serde_json::Value;
 use std::path::Path;
 
@@ -118,6 +121,104 @@ pub fn judge(root: &Path, p: &Promise, reason: &str, report: &mut Value) -> (&'s
             ("kept", reason.into())
         }
     }
+}
+
+/// What is wrong in a concurrent promise's `why` and its end.
+pub fn why_faults(p: &Promise) -> Vec<Value> {
+    let n = &p.name;
+    let why = p.why.as_deref().unwrap_or("").trim();
+    let mut faults = Vec::new();
+    if why.is_empty() && (p.why_until.is_some() || p.why_forever) {
+        faults.push(fault(
+            format!("promise `{n}`: an end of `why` with no `why`"),
+            "say in `why` the reason for its cheaper check, or remove the end",
+        ));
+    }
+    if p.why_until.is_some() && p.why_forever {
+        faults.push(fault(
+            format!("promise `{n}` has both why_until and why_forever"),
+            "hold its `why` until a date or an issue, or forever: not both",
+        ));
+    }
+    if let Some(u) = &p.why_until
+        && date::days(u).is_none()
+        && issue(u).is_none()
+    {
+        faults.push(fault(
+            format!("promise `{n}`: why_until \"{u}\" is no date and no issue"),
+            "write the date its reason stops holding as YYYY-MM-DD, or the issue that ends it as <checkout>#<n>",
+        ));
+    }
+    faults
+}
+
+/// Why a concurrent promise held by a check cheaper than `sim` and `model`
+/// is `unchecked`, or None while its `why` holds: forever, until its
+/// `why_until`, or within `grace` days of its registration (its `name`
+/// line's last change, as git blame says), writing a `warning` then.
+pub fn why_ended(root: &Path, p: &Registered, grace: u64, report: &mut Value) -> Option<String> {
+    let needs = "it is about what runs at once or in an order the system does not choose: it needs both `sim` and `model`";
+    let Some(why) = p.why.as_deref().filter(|w| !w.trim().is_empty()) else {
+        return Some(format!("{needs}, or a `why` for a cheaper check"));
+    };
+    if p.why_forever {
+        return None;
+    }
+    let today = date::days(&date::today()).unwrap_or(0);
+    let ended =
+        |end: String| format!("{needs}; its `why` for a cheaper check ended: {end}; it was: {why}");
+    if let Some(u) = &p.why_until {
+        if let Some(d) = date::days(u) {
+            if today > d {
+                return Some(ended(format!("why_until {u} has passed")));
+            }
+        } else {
+            match closed(root, u) {
+                Ok(true) => return Some(ended(format!("{u} is closed"))),
+                Ok(false) => {}
+                Err(e) => report["note"] = format!("{e}: whether {u} is closed is not read").into(),
+            }
+        }
+        report["why_until"] = u.as_str().into();
+        return None;
+    }
+    let registered = name_line(root, p.span()).and_then(|span| changed(root, span));
+    let ends = "`why_until = \"<YYYY-MM-DD | checkout#n>\"` the day or issue a model or sim will exist by, or `why_forever = true` with a `why` that says why no order can break it (one step at a time under a lock, a single thread)";
+    match registered
+        .map(|day| day + grace)
+        .filter(|last| today <= *last)
+    {
+        Some(last) => {
+            report["warning"] = format!("a `why` with no end: from {} ({grace} days after its registration) it is reported unchecked: give it {ends}; that no sim or model exists yet is no reason", date::civil(last + 1)).into();
+            None
+        }
+        None => Some(match registered {
+            None => format!(
+                "{needs}; its `why` has no end, and no git history dates its registration in {CONFIG}, so no grace can be counted: give it {ends}; it was: {why}"
+            ),
+            Some(day) => format!(
+                "{needs}; its `why` has no end, and it was registered on {}, over {grace} days ago: give it {ends}; that no sim or model exists yet is no reason; it was: {why}",
+                date::civil(day)
+            ),
+        }),
+    }
+}
+
+/// The bytes of a `[[promise]]`'s `name` line, within its table's `span`.
+fn name_line(root: &Path, span: std::ops::Range<usize>) -> Option<std::ops::Range<usize>> {
+    let text = std::fs::read_to_string(root.join(CONFIG)).ok()?;
+    let mut at = span.start;
+    for line in text.get(span.clone())?.split_inclusive('\n') {
+        let key = line.trim_start();
+        if key
+            .strip_prefix("name")
+            .is_some_and(|r| r.trim_start().starts_with('='))
+        {
+            return Some(at..at + line.trim_end().len());
+        }
+        at += line.len();
+    }
+    None
 }
 
 /// Whether a promise names an end of its `kept`.
