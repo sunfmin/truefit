@@ -42,6 +42,9 @@ Each declared stand-in and its real program answer the same cases alike.
 - `truefit contract`: runs every case against the stand-ins alone. Cheap: put
   it in the gate. A stand-in that cannot run one of its declared cases fails.
   Each stand-in's `real_run` is its last passing real run, or null: never.
+  `checked` counts the stand-ins it ran. With no `[[standin]]` declared it
+  still exits 0 (the gate's step then holds the first one declared), answers
+  `checked: 0`, and its `next` says it checked nothing.
 - `truefit contract --real [<name>]`: runs every case (of one stand-in, or of
   all) against the stand-in and its real program, and compares their answers.
   Never in a gate: the real program may be slow, costly or absent. A case

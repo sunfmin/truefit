@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 3847,
-      "test_lines": 3406,
-      "tests": 78,
+      "prod_lines": 4081,
+      "test_lines": 3653,
+      "tests": 86,
       "failures": 0,
       "test_seconds": 0.012,
-      "covered_lines": 3052,
+      "covered_lines": 3247,
       "uncovered_lines": 0
     }
   },
@@ -23,12 +23,6 @@
       "test": "truefit::cli::sim_finds_the_sample_bug_keeps_its_seed_and_reruns_it_step_for_step",
       "hash": "4ca7a398f72f40b5",
       "reason": "Its seed/rerun/forget assertions are not in the promise test, which renames the promise and marks it; folding those in changes the toml and the next counts this test checks."
-    },
-    {
-      "suite": "rust",
-      "test": "truefit::cli::next_gives_each_kind_of_task_once_on_the_sample_with_its_evidence",
-      "hash": "148be1be9085bf16",
-      "reason": "The plutil sample with its four task kinds; the fresh-ties test is its own echo config whose whole point is no task, so the setups conflict."
     },
     {
       "suite": "rust",
@@ -152,7 +146,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 36,
-      "test_seconds": 26.239
+      "test_seconds": 32.313
     }
   }
 }

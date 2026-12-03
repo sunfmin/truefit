@@ -310,6 +310,37 @@ fault = "other"
     assert!(faults.iter().all(|f| f["fix"].is_string()));
 }
 
+/// With no stand-in declared the step passes, so a gate keeps it for the
+/// first one, and says it checked nothing; without `[contract] standins`, also
+/// that unlisted stand-ins are not looked for.
+#[test]
+fn no_stand_in_declared_passes_and_says_it_checked_nothing() {
+    for (name, toml, unlisted) in [
+        ("none", "", true),
+        (
+            "none-listed",
+            "[contract]\nstandins = [\"tests/fake-*\"]\n",
+            false,
+        ),
+    ] {
+        let (code, out) = truefit_in(&config(name, toml), &["contract"]);
+        assert_eq!(code, Some(0), "{out:#}");
+        assert_eq!(out["checked"], 0);
+        assert_eq!(out["standins"], serde_json::json!([]));
+        let next = out["next"].as_str().unwrap();
+        assert!(next.starts_with("no stand-in is declared"), "{next}");
+        assert!(next.contains("checks nothing"), "{next}");
+        assert_eq!(next.contains("not looked for"), unlisted, "{next}");
+    }
+    let (code, out) = truefit_in(&sample("plutil", "checked"), &["contract"]);
+    assert_eq!(code, Some(0), "{out:#}");
+    assert_eq!(out["checked"], 2);
+    assert_eq!(
+        out["next"],
+        "nothing; `truefit contract --real` where the real programs run"
+    );
+}
+
 #[test]
 fn faults_exit_2() {
     for (dir, args) in [
