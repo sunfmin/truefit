@@ -923,4 +923,20 @@ mod tests {
             toml::from_str("name = \"m\"\nspec = \"M.tla\"\nconfig = \"M.cfg\"\n").unwrap();
         assert_eq!(m.heap, 1024);
     }
+
+    #[test]
+    fn explore_refuses_a_model_truefit_toml_does_not_declare() {
+        let root = crate::host::scratch().unwrap();
+        std::fs::write(
+            root.join(CONFIG),
+            "[[model]]\nname = \"m\"\nspec = \"M.tla\"\nconfig = \"M.cfg\"\ncommit = \"x\"\n\
+             covers = [{ action = \"A\", file = \"f\", function = \"g\" }]\n",
+        )
+        .unwrap();
+        let faults = explore(&root, "other", "Deep.cfg", false, None).unwrap_err();
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(faults.len(), 1, "{faults:?}");
+        assert_eq!(faults[0]["fault"], format!("no model `other` in {CONFIG}"));
+        assert_eq!(faults[0]["fix"], format!("name a [[model]] of {CONFIG}"));
+    }
 }
