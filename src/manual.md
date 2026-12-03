@@ -255,11 +255,14 @@ of them.
   once, it reruns the model's committed traces (`traces`): each under
   `.truefit/traces/<name>/accept/` must be `allowed`, and each under
   `reject/` `disallowed`, its records breaking one of the config's
-  invariants (`breaks`, at `breaks_at`; the unmapped variables keep their
-  initial values). Any that is not fails the model, `wrong` naming each
-  trace: an accept trace disallowed is a guard too strict; a reject trace
-  allowed is a model too permissive; one that breaks no invariant, a
-  property too weak. Fix the model or the code; never weaken the property,
+  invariants or properties (`breaks`, at `breaks_at`; the unmapped
+  variables keep their initial values). A property (`PROPERTY`) reads the
+  trace as the whole run: its records, then nothing more, the last state
+  forever; so `P ~> Q` breaks when the run ends owing, a record with `P`
+  and no `Q` in it or after it (`breaks_at`: the last record). Any that is
+  not fails the model, `wrong` naming each trace: an accept trace
+  disallowed is a guard too strict; a reject trace allowed is a model too
+  permissive; one that breaks nothing, a property too weak. Fix the model or the code; never weaken the property,
   or drop the trace, to pass. Each run is recorded in
   `.truefit/models/<name>.json` (`commit`, `result`, each trace's, and a
   hash of the `inputs`: the spec, config and traces); commit it.
@@ -414,13 +417,16 @@ enough either: a model bent to a trace can lose the property. So a model
 named by a promise's `model <name>` checks it only when its last
 `truefit model`, of the inputs as they are now, shows all three:
 
-1. TLC passes: the config's invariant of the promise's name holds.
+1. TLC passes: the config's invariant (or property) of the promise's name
+   holds.
 2. Accepted: a trace of a real run, or of a passing seed, is `allowed`,
    its file committed under `.truefit/traces/<name>/accept/`.
 3. Rejected: a trace that breaks the promise (a failing seed's lines,
    `.truefit/seeds/<seed>.json`, or a run written by hand that does the
-   wrong thing) is `disallowed` and breaks the promise's invariant,
-   committed under `.truefit/traces/<name>/reject/`.
+   wrong thing) is `disallowed` and breaks the promise's invariant or
+   property, committed under `.truefit/traces/<name>/reject/`. A property
+   `P ~> Q` is broken by a finite run that ends owing: `P` held at a record
+   and `Q` at none from there to its end.
 
 Check each with `truefit model <name> --trace <file>` before you commit it.
 Where one is missing the promise is `unbacked` (`truefit promise`) and

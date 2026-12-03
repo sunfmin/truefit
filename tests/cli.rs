@@ -1566,6 +1566,72 @@ fn a_model_holds_its_committed_traces_an_accept_allowed_and_a_reject_that_breaks
     assert!(why(&dir).contains("changed since its last `truefit model`"));
 }
 
+/// A config's PROPERTY is broken by a reject trace read as the whole run:
+/// its records, then nothing more. `Moves` (`~>`) breaks where the run ends
+/// owing, and so backs its promise; a run that meets it before its end,
+/// fair to its last record, breaks nothing.
+#[test]
+fn a_reject_trace_that_ends_owing_breaks_a_leads_to_property_and_backs_its_promise() {
+    let dir = config(
+        "property",
+        "[[model]]\nname = \"line\"\nspec = \"Line.tla\"\nconfig = \"Line.cfg\"\nlimit = 60\ncommit = \"x\"\n\
+         covers = [{ action = \"Next\", file = \"c\", function = \"f\" }]\n\
+         [model.trace]\nx = \"r.state.x\"\n\
+         [[promise]]\nname = \"moves\"\nsays = \"An asked landing is always served.\"\nsource = \"SPEC.md:1\"\ncheck = [\"model line\"]\n",
+    );
+    std::fs::write(dir.join("SPEC.md"), "An asked landing is always served.\n").unwrap();
+    std::fs::write(
+        dir.join("Line.tla"),
+        "---- MODULE Line ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\n\
+         Next == x' = (x + 1) % 3\n\
+         Spec == Init /\\ [][Next]_x /\\ WF_x(Next)\nTypeOK == x \\in 0..2\n\
+         Sane == [](x \\in 0..2)\nMoves == (x = 1) ~> (x = 2)\n====\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("Line.cfg"),
+        "SPECIFICATION Spec\nINVARIANT TypeOK\nPROPERTY Sane Moves\n",
+    )
+    .unwrap();
+    let traces = dir.join(".truefit/traces/line");
+    let run = |xs: &[u8]| -> String {
+        let lines: Vec<String> = (xs.iter().enumerate())
+            .map(|(i, x)| format!("{{\"step\":{},\"state\":{{\"x\":{x}}}}}", i + 1))
+            .collect();
+        lines.join("\n") + "\n"
+    };
+    for kind in ["accept", "reject"] {
+        std::fs::create_dir_all(traces.join(kind)).unwrap();
+    }
+    std::fs::write(traces.join("accept/served.jsonl"), run(&[1, 2, 0])).unwrap();
+    // Asked, then dropped: no step of the model, and the run ends owing.
+    std::fs::write(traces.join("reject/dropped.jsonl"), run(&[1, 0])).unwrap();
+    let (code, out) = truefit_c1_in(&dir, &["model", "line"]);
+    assert_eq!(code, Some(0), "{out:#}");
+    let reject = &out["models"][0]["traces"]["reject"][0];
+    assert_eq!(
+        (&reject["result"], &reject["breaks"], &reject["breaks_at"]),
+        (&"disallowed".into(), &"Moves".into(), &2.into()),
+        "{out:#}"
+    );
+    let (_, out) = truefit_in(&dir, &["promise"]);
+    assert_eq!(out["promises"][0]["status"], "checked", "{out:#}");
+    // Dropped, asked again and served before its end: it owes nothing.
+    std::fs::write(traces.join("reject/dropped.jsonl"), run(&[1, 0, 1, 2])).unwrap();
+    let (code, out) = truefit_c1_in(&dir, &["model", "line"]);
+    assert_eq!(code, Some(1), "{out:#}");
+    let reject = &out["models"][0]["traces"]["reject"][0];
+    assert!(reject["breaks"].is_null(), "{out:#}");
+    assert!(
+        out["models"][0]["wrong"][0]
+            .as_str()
+            .unwrap()
+            .contains("breaks none"),
+        "{out:#}"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// A counterexample found under a config beyond the committed one is kept
 /// with `--keep`, rerun by every `truefit model` (reported, never failing
 /// its exit), and asked for by `truefit next` until it passes or is marked.

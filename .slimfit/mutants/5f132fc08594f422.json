@@ -1,0 +1,7 @@
+{
+  "tree": "0ea68947699d1e153a37fffcd126110e0ffe78d0+d1fba762150c532c",
+  "picker": "codex:01a23c35-8b6a-7fc1-a31b-7d5bc74ccc6f:default",
+  "author": "claude-code:11e1ffad-6965-5f91-962c-032dc581c0b4:opus",
+  "none": "The CLI test checks the model exit status and trace report, and requires the exact property name Moves, catching all four default-return replacements and both inverted comparisons.",
+  "added_lines": 59
+}

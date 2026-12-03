@@ -177,7 +177,7 @@ pub fn run(
         next.push("TLC could not check a model: correct the spec or config by its `output`");
     }
     if reports.iter().any(|r| r.get("wrong").is_some()) {
-        next.push("a committed trace the model now answers otherwise (`wrong`): an accept trace disallowed is a guard too strict, a reject trace allowed or breaking no invariant is a model too permissive or a property too weak. Fix the model or the code; never weaken the property, or drop the trace, to pass");
+        next.push("a committed trace the model now answers otherwise (`wrong`): an accept trace disallowed is a guard too strict, a reject trace allowed or breaking no invariant or property is a model too permissive or a property too weak. Fix the model or the code; never weaken the property, or drop the trace, to pass");
     }
     let ok = next.is_empty();
     if ok {
@@ -291,7 +291,7 @@ fn traces(root: &Path, name: &str, kind: &str) -> Vec<String> {
 
 /// Checks `m` with TLC and, at once, each committed trace: an accept trace
 /// must be allowed; a reject trace disallowed, and its records must break an
-/// invariant of the config. Any that is not fails the model. Records the
+/// invariant or property of the config. Any that is not fails the model. Records the
 /// result, with the commit, in `record_file`.
 fn check_backed(root: &Path, m: &Model, jar: &Path) -> Result<Value, Vec<Value>> {
     let (accept, reject) = (
@@ -358,7 +358,7 @@ fn check_backed(root: &Path, m: &Model, jar: &Path) -> Result<Value, Vec<Value>>
         match inv["result"].as_str() {
             Some("breaks") => {}
             Some("holds") => wrong.push(format!(
-                "reject trace {file} breaks none of {}'s invariants: the property is too weak to catch it",
+                "reject trace {file} breaks none of {}'s invariants or properties: the property is too weak to catch it",
                 m.config
             )),
             other => wrong.push(format!(
@@ -471,7 +471,7 @@ fn inputs(root: &Path, m: &Model) -> String {
 
 /// Why model `model`'s record does not back promise `promise`, or None: its
 /// last check, of these inputs, passed with a trace accepted and a trace
-/// rejected that breaks the promise's invariant.
+/// rejected that breaks the promise's invariant or property.
 pub fn unbacked(root: &Path, models: &[Model], model: &str, promise: &str) -> Option<String> {
     let m = models.iter().find(|m| m.name == model)?;
     let file = record_file(model);
@@ -629,7 +629,9 @@ enum Against {
 /// searches every way the unmapped variables may go, and the trace is
 /// allowed when one reaches its end. Against `Invariants`, the unmapped
 /// variables keep their initial values, and the trace `breaks` the first of
-/// the config's invariants one of its states violates, or `holds`.
+/// the config's invariants one of its states violates, else the first of its
+/// properties the run violates, read as the whole run: its records, then its
+/// last state forever (fair to its end, so it never stops short); or `holds`.
 fn check_trace(
     root: &Path,
     m: &Model,
@@ -637,20 +639,28 @@ fn check_trace(
     file: &str,
     against: Against,
 ) -> Result<Value, Vec<Value>> {
+    let start = std::time::Instant::now();
     let records = records(root, file)?;
     let (spec, cfg) = paths(root, m)?;
     let module = spec.file_stem().map_or("".into(), |s| s.to_string_lossy());
     let config = std::fs::read_to_string(&cfg).unwrap_or_default();
-    let (step, invariants) = match against {
-        Against::Next => (m.next.clone(), vec!["TruefitUnfinished".to_string()]),
+    let (step, invariants, properties) = match against {
+        Against::Next => (
+            m.next.clone(),
+            vec!["TruefitUnfinished".to_string()],
+            vec![],
+        ),
         Against::Invariants => {
             let text = std::fs::read_to_string(&spec).unwrap_or_default();
             let free: Vec<String> = tlc::variables(&text)
                 .into_iter()
                 .filter(|v| !m.trace.contains_key(v))
                 .collect();
-            let invariants = tlc::checked(&config, &["INVARIANT", "INVARIANTS"]);
-            (format!("UNCHANGED <<{}>>", free.join(", ")), invariants)
+            (
+                format!("UNCHANGED <<{}>>", free.join(", ")),
+                tlc::checked(&config, &["INVARIANT", "INVARIANTS"]),
+                tlc::checked(&config, &["PROPERTY", "PROPERTIES"]),
+            )
         }
     };
     let matches: Vec<String> = m
@@ -664,6 +674,7 @@ fn check_trace(
          TruefitInit == truefit_l = 0 /\\ {}\n\
          TruefitNext == /\\ truefit_l < Len(TruefitRecords)\n  /\\ truefit_l' = truefit_l + 1\n  /\\ {step}\n  \
          /\\ LET r == TruefitRecords[truefit_l + 1] IN\n     /\\ {}\n\
+         TruefitSpec == TruefitInit /\\ [][TruefitNext]_truefit_l /\\ WF_truefit_l(TruefitNext)\n\
          TruefitUnfinished == truefit_l < Len(TruefitRecords)\n====\n",
         records
             .iter()
@@ -673,36 +684,53 @@ fn check_trace(
         m.init,
         matches.join("\n     /\\ "),
     );
-    let check = match invariants.is_empty() {
-        true => String::new(),
-        false => format!("INVARIANT {}\n", invariants.join(" ")),
+    // One TLC run of the trace's module, checking these invariants and properties.
+    let run = |invariants: &[String], properties: &[String]| {
+        let section = |name: &str, names: &[String]| match names.is_empty() {
+            true => String::new(),
+            false => format!("{name} {}\n", names.join(" ")),
+        };
+        let work = tlc::workdir()?;
+        let (trace_tla, trace_cfg) = (work.join("TruefitTrace.tla"), work.join("TruefitTrace.cfg"));
+        let written = std::fs::write(&trace_tla, &tla).and_then(|()| {
+            std::fs::write(
+                &trace_cfg,
+                format!(
+                    "{}\nSPECIFICATION TruefitSpec\n{}{}CHECK_DEADLOCK FALSE\n",
+                    tlc::constants(&config),
+                    section("INVARIANT", invariants),
+                    section("PROPERTY", properties),
+                ),
+            )
+        });
+        written.map_err(|e| {
+            vec![fault(
+                format!("cannot write the trace's module: {e}"),
+                "free the temporary directory",
+            )]
+        })?;
+        tlc::run(jar, &bounds(root, m), work, &trace_cfg, &trace_tla)
     };
-    let work = tlc::workdir()?;
-    let (trace_tla, trace_cfg) = (work.join("TruefitTrace.tla"), work.join("TruefitTrace.cfg"));
-    let written = std::fs::write(&trace_tla, tla).and_then(|()| {
-        std::fs::write(
-            &trace_cfg,
-            format!(
-                "{}\nINIT TruefitInit\nNEXT TruefitNext\n{check}CHECK_DEADLOCK FALSE\n",
-                tlc::constants(&config)
-            ),
-        )
-    });
-    written.map_err(|e| {
-        vec![fault(
-            format!("cannot write the trace's module: {e}"),
-            "free the temporary directory",
-        )]
-    })?;
-    let t = tlc::run(jar, &bounds(root, m), work, &trace_cfg, &trace_tla)?;
+    let t = run(&invariants, &properties)?;
     let read = t.read;
-    let mut r =
-        json!({"file": file, "model": m.name, "records": records.len(), "seconds": t.seconds});
     let violated = read
         .error
         .as_deref()
         .and_then(|e| e.strip_prefix("Invariant "))
         .and_then(|e| e.strip_suffix(" is violated."));
+    // TLC names no property it finds violated: each is run alone, to name the first.
+    let mut property = None;
+    if read.error.as_deref() == Some(TEMPORAL) {
+        for p in &properties {
+            if run(&[], std::slice::from_ref(p))?.read.error.as_deref() == Some(TEMPORAL) {
+                property = Some(p.as_str());
+                break;
+            }
+        }
+    }
+    let seconds = tlc::hundredths(start.elapsed());
+    let mut r =
+        json!({"file": file, "model": m.name, "records": records.len(), "seconds": seconds});
     if t.exit.is_none() {
         r["result"] = "timed out".into();
         r["output"] = tlc::tail(&t.output).into();
@@ -715,6 +743,11 @@ fn check_trace(
         r["step"] = (read.behaviour.len().checked_sub(2))
             .and_then(|i| records[i].get("step").cloned())
             .into();
+    } else if let Some(name) = property {
+        // The run ended owing: TLC's behaviour is all of it, so the last record.
+        r["result"] = "breaks".into();
+        r["breaks"] = name.into();
+        r["step"] = records.last().and_then(|l| l.get("step")).cloned().into();
     } else if let (Against::Invariants, true) = (against, t.completed) {
         r["result"] = "holds".into();
     } else if t.completed {
@@ -734,6 +767,9 @@ fn check_trace(
     }
     Ok(r)
 }
+
+/// TLC's error when a behaviour violates a temporal property (it names none).
+const TEMPORAL: &str = "Temporal properties were violated.";
 
 /// Why model `model`'s config checks no invariant (or property) named `name`, or None: it does.
 pub fn unreached(root: &Path, models: &[Model], model: &str, name: &str) -> Option<String> {
