@@ -1,0 +1,6 @@
+{
+  "kind": "fixed-often",
+  "mark": "not",
+  "summary": "src/next.rs was changed by 2 fixes in 180 days, and no registered promise's check covers it",
+  "why": "Neither commit fixes a broken behaviour in src/next.rs: cffef13d (promise registry) and bbcadcb5 (truefit#10) each add a new task source to next's list (promise::tasks, history::tasks), widen the 'nothing' message to name it, and make expand pub for reuse. Feature wiring, no order, at-most-once or never-reached state kept; next's task listing is covered by tests/cli.rs, a test truefit cannot see."
+}

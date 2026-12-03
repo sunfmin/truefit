@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A system's SPEC and ADRs make promises; nothing tied a promise to the check that keeps it, so one could sit with no check, or with a check that never exercises it, and nobody saw.",
+  "source": "docs/adr/0002-a-promise-registry-ties-each-promise-to-its-check-up-a-fixed-ladder.md:7",
+  "why": "context of ADR 0002: what was missing, and precedent elsewhere; truefit makes no promise there"
+}

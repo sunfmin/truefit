@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Until this decision a cut (`packaging/release.sh cut`) built on the cutting host, for aarch64 only, and published from there: the archive to the tap's release, the formula (with `depends_on arch: :arm64`) to the tap.",
+  "source": "docs/adr/0003-releases-are-signed-and-notarized-by-the-taps-workflow.md:7",
+  "why": "describes how cuts worked before ADR 0003, superseded context, not a promise of current behaviour"
+}

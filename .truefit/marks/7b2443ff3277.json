@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "truefit drives a system only through commands the system declares in `truefit.toml`; it links no code of the systems it checks.",
+  "source": "docs/adr/0001-truefit-holds-the-ties-between-tests-models-and-the-real-system.md:17"
+}

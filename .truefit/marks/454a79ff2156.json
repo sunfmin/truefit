@@ -1,0 +1,6 @@
+{
+  "kind": "fixed-often",
+  "mark": "not",
+  "summary": "src/main.rs was changed by 2 fixes in 180 days, and no registered promise's check covers it",
+  "why": "Both truefit#10 changes to src/main.rs are argument parsing for the then-new `truefit promise --mark ... --why <reason>` (accepting --why, then not refusing a lone --why's empty rest); feature wiring, not an order, at-most-once or never-reached state the system keeps. The CLI's argument handling is covered by tests/cli.rs, a test truefit cannot see."
+}

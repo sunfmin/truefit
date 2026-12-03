@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "truefit follows slimfit ADR 0013 as it stands; this records only what is truefit's.",
+  "source": "docs/adr/0003-releases-are-signed-and-notarized-by-the-taps-workflow.md:22",
+  "why": "a description, history, plan or other systems' behaviour, not a promise truefit makes about its own runs"
+}

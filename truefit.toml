@@ -40,6 +40,12 @@ source = "docs/adr/0002-a-promise-registry-ties-each-promise-to-its-check-up-a-f
 check = ["test"] # tests/cli.rs promises_are_checked_and_reached_unreached_unchecked_or_kept
 
 [[promise]]
+name = "test-check-held-while-listed"
+says = "A `test` check names its tests, held only while the suite's listing (`[promises] tests`) lists each"
+source = "docs/adr/0002-a-promise-registry-ties-each-promise-to-its-check-up-a-fixed-ladder.md:14"
+check = ["test"] # tests/cli.rs a_test_check_names_its_tests_and_truefit_finds_them_in_the_suites_listing
+
+[[promise]]
 name = "never-decides-from-prose"
 says = "truefit never decides from prose alone that a sentence is a promise."
 source = "docs/adr/0002-a-promise-registry-ties-each-promise-to-its-check-up-a-fixed-ladder.md:16"

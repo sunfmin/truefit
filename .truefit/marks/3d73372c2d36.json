@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "A `test` check names its tests, held only while the suite's listing (`[promises] tests`) lists each: truefit links no code (ADR 0001) and cannot see a test reach a promise, but a renamed or deleted test shows.",
+  "source": "docs/adr/0002-a-promise-registry-ties-each-promise-to-its-check-up-a-fixed-ladder.md:14"
+}

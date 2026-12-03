@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "First users, each tie's acceptance proven on one: contracts on factorium and sesame; simulation on factum, then factorium, then guild (guild#29); models on factum's exactly-once and factorium's heavy queue, then guild (guild#28).",
+  "source": "docs/adr/0001-truefit-holds-the-ties-between-tests-models-and-the-real-system.md:18",
+  "why": "a description, history, plan or other systems' behaviour, not a promise truefit makes about its own runs"
+}

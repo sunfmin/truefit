@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A system's tests run against stand-ins of the programs it drives, a simulation runs it under seeded faults, and a model checks its design; each is only as good as its tie to the real thing.",
+  "source": "README.md:5",
+  "why": "a description, history, plan or other systems' behaviour, not a promise truefit makes about its own runs"
+}
