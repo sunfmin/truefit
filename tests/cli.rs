@@ -1704,6 +1704,20 @@ fn a_counterexample_beyond_the_committed_config_is_kept_rerun_and_asked_for_unti
     );
     let (_, out) = truefit_in(&dir, &["next", "--all"]);
     assert_eq!(out["counts"], serde_json::json!({}), "{out:#}");
+    // Passing under the other config too, it passes, and asks for nothing.
+    let (code, out) = truefit_c1_in(&dir, &["model", "count", "--config", "Deep.cfg"]);
+    assert_eq!(
+        (code, &out["model"]["result"]),
+        (Some(0), &"passes".into()),
+        "{out:#}"
+    );
+    assert!(
+        out["next"]
+            .as_str()
+            .unwrap()
+            .contains("passes under Deep.cfg too"),
+        "{out:#}"
+    );
     // A config TLC cannot finish within the limit says so.
     std::fs::write(dir.join("Count.tla"), spec("")).unwrap();
     std::fs::write(
@@ -1724,11 +1738,50 @@ fn a_counterexample_beyond_the_committed_config_is_kept_rerun_and_asked_for_unti
         out["next"].as_str().unwrap().contains("larger `--limit`"),
         "{out:#}"
     );
+    // A config TLC cannot check (an invariant the spec lacks) says to correct it.
+    std::fs::write(dir.join("Bad.cfg"), cfg(6).replace("Small", "Nowhere")).unwrap();
+    let (code, out) = truefit_c1_in(&dir, &["model", "count", "--config", "Bad.cfg"]);
+    assert_eq!(
+        (code, &out["model"]["result"]),
+        (Some(1), &"broken".into()),
+        "{out:#}"
+    );
+    assert!(
+        out["next"]
+            .as_str()
+            .unwrap()
+            .contains("correct it by its `output`"),
+        "{out:#}"
+    );
     let (code, out) = truefit_in(
         &dir,
         &["model", "count", "--config", "Deep.cfg", "--limit", "0"],
     );
     assert_eq!(code, Some(2), "{out:#}");
+    // Refused before TLC runs: an undeclared model, a config it cannot
+    // read, a flag it does not know; each fault says how to fix it.
+    let refused = |args: &[&str], fault: &str, fix: &str| {
+        let (code, out) = truefit_in(&dir, args);
+        assert_eq!(code, Some(2), "{args:?}: {out:#}");
+        let e = &out["error"][0];
+        assert!(e["fault"].as_str().unwrap().contains(fault), "{out:#}");
+        assert!(e["fix"].as_str().unwrap().contains(fix), "{out:#}");
+    };
+    refused(
+        &["model", "other", "--config", "Deep.cfg", "--keep"],
+        "no model `other`",
+        "name a [[model]]",
+    );
+    refused(
+        &["model", "count", "--config", "None.cfg"],
+        "cannot read config None.cfg",
+        "name a TLC config file",
+    );
+    refused(
+        &["model", "count", "--config", "Deep.cfg", "--deep"],
+        "is not a model command",
+        "--config <cfg> [--keep]",
+    );
 }
 
 #[test]
@@ -3485,4 +3538,34 @@ fn marks_on_two_branches_merge_without_conflict_and_the_old_file_is_read_then_mo
         "{out:#}"
     );
     assert!(!dir.join(".truefit/promises.json").exists());
+
+    // A mark file that holds no object (a merge left it broken) marks
+    // nothing: its sentence is unmarked again, and a merge tool's copy
+    // beside it, not named `<hash>.json`, is no mark either.
+    let marks = dir.join(".truefit/marks");
+    let saved = std::fs::read(marks.join(format!("{c}.json"))).unwrap();
+    std::fs::write(marks.join(format!("{c}.json.orig")), saved).unwrap();
+    std::fs::write(marks.join(format!("{c}.json")), "<<<<<<<\n").unwrap();
+    let (_, out) = truefit_in(&dir, &["promise"]);
+    assert_eq!(
+        out["candidates"]["unmarked"][0]["hash"],
+        c.as_str(),
+        "{out:#}"
+    );
+    // An old file that cannot be removed once its marks moved is a fault.
+    std::fs::create_dir(dir.join(".truefit/promises.json")).unwrap();
+    let (code, out) = truefit_in(&dir, &["promise", "--mark", &c, "not"]);
+    assert_eq!(code, Some(2), "{out:#}");
+    let e = &out["error"][0];
+    assert!(
+        e["fault"]
+            .as_str()
+            .unwrap()
+            .contains("cannot remove .truefit/promises.json"),
+        "{out:#}"
+    );
+    assert!(
+        e["fix"].as_str().unwrap().contains(".truefit/marks/ now"),
+        "{out:#}"
+    );
 }
