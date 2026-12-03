@@ -1,0 +1,40 @@
+{
+  "tree": "cda51d7939cbb467827398c26ead2b6e1382d3b1+d1fba762150c532c",
+  "picker": "codex:01a23a4a-2397-73b1-bd42-3a68d4c91668:default",
+  "author": "claude-code:e108221c-4a44-57fe-90d7-4cbed1876741:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/main.rs:150:13: delete match arm [\"--keep\", \"--limit\", s] |[\"--limit\", s, \"--keep\"] in model",
+        "why": "The CLI test exercises the flags separately, so it could miss rejection of both supported orders when the flags are combined.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/counterexample.rs:27:5: replace hash -> String with \"xyzzy\".into()",
+        "why": "The test follows one record through its lifecycle, so a constant hash could pass while distinct counterexamples overwrite each other.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/counterexample.rs:100:20: replace == with != in rerun",
+        "why": "The test checks rerun verdicts and task counts, so it could miss a persisted last result that drops the error from a failing rerun.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/model.rs:187:44: replace && with || in run",
+        "why": "The test requires the warning for an unmarked failure but never checks that it disappears after a mark or a passing rerun.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/model.rs:235:9: delete match arm Some(\"timed out\") in explore",
+        "why": "Alternate-config runs in the test fail on an invariant, so losing the timeout-specific guidance could go unnoticed.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 264
+}
