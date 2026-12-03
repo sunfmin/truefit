@@ -1,0 +1,16 @@
+{
+  "tree": "4805a28090f85a76f6cd374c5ee91e6e5a3fe031+d1fba762150c532c",
+  "picker": "codex:01a23a79-a4d3-70d1-b1ab-99adfada2ceb:default",
+  "author": "claude-code:ac9b4bcd-a85f-5252-a5fd-f6b1b7754fbc:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/model.rs:871:19: replace |= with &= in touched",
+        "why": "The unresolved-name test only checks that `changed` is absent, which also passes if the whole-file fallback silently drops the stale-model task.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 157
+}

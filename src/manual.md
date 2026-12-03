@@ -311,6 +311,11 @@ next = "Next"              #   a trace is checked against (these are the default
 # The coverage record: the code each action (or property) stands for, and
 # the commit at which you last confirmed the model describes it.
 commit = "42a65a58620cc50dc65af3c1ed5884a887984259"
+# `function` lists the functions (`Type::method, other`); a change makes the
+# model stale only where it falls in their lines (from the line that names
+# one after `fn`, `def`, `function` ..., or as a macro's first argument, to
+# where its braces close). Without
+# `function`, or where it is prose or not found, the entry covers the whole file.
 covers = [
   { action = "ApplyAck", file = "src/worker.rs", function = "Worker::ack" },
 ]
@@ -652,10 +657,13 @@ compares models' coverage with git, never running TLC.
   passing `truefit model` recorded of its inputs now, no accept trace it
   allows, or no reject trace that breaks the promise (`evidence`: each
   promise and why).
-- `stale-model`: a model whose covered files (`covers`) changed since the
-  `commit` its coverage record names, or whose `commit` this repo's history
-  lacks: bring the model in line with the code, check it, and move `commit`
-  forward. Outside a git repo it is not looked for, and `notes` says so.
+- `stale-model`: a model whose covered code (`covers`) changed since the
+  `commit` its coverage record names (a covered function's lines, or any
+  line of a file an entry covers whole), or whose `commit` this repo's
+  history lacks: bring the model in line with the code, check it, and move
+  `commit` forward. `evidence` names each changed function (`changed`). A
+  covered file changed only outside its functions is no task; `notes` names
+  it. Outside a git repo it is not looked for, and `notes` says so.
 - `counterexample`: a kept counterexample that failed when `truefit model`
   last ran it (`evidence`: its `hash`, `invariant`, `config` and
   `behaviour`): fix the code or the design so the model passes under that
