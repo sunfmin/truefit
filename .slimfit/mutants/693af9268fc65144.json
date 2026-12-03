@@ -1,0 +1,28 @@
+{
+  "tree": "36ff068c38c53c47d415b9c47ea7c7e1aac2e8da+d1fba762150c532c",
+  "picker": "codex:01a23a84-e9a3-7d73-bcd4-82202299a8c2:default",
+  "author": "claude-code:c49abb3f-c974-536f-9365-e8ff4b2ebb52:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/contract.rs:524:28: replace match guard !run.differing.is_empty() with true in tasks",
+        "why": "A case-level readiness or execution failure with no differing answers could become an empty differing-case task. The missing-program and timeout tests take the outer error path.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "src/contract.rs:412:9: replace Standin::rules -> Vec<(regex_lite::Regex, &str)> with vec![]",
+        "why": "The agreement and difference assertions may still pass unless a fixture has raw answers that agree only after a configured normalization rule runs.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/contract.rs:372:31: replace == with != in check_real",
+        "why": "A run with agreeing cases and one skipped case could write a passing record even if the test still sees a not-run report.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 166
+}

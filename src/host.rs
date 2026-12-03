@@ -3,9 +3,9 @@
 
 use crate::fault;
 use serde_json::Value;
-use std::io::Read;
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::{Command, ExitStatus, Output, Stdio};
 use std::time::Duration;
 
 /// Writes `value` to `root/file`, or the fault that it cannot.
@@ -89,39 +89,56 @@ pub fn quiet(
     argv: &[String],
     limit: u64,
 ) -> Result<Option<(ExitStatus, Vec<u8>)>, String> {
-    let spawned = argv.first().and_then(|p| find(root, p)).and_then(|p| {
-        let mut command = Command::new(p);
-        command
-            .args(&argv[1..])
-            .current_dir(root)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null());
-        // Its own process group, so a kill reaches the children it started too.
-        #[cfg(unix)]
-        std::os::unix::process::CommandExt::process_group(&mut command, 0);
-        command.spawn().ok()
-    });
-    let Some(mut child) = spawned else {
+    let Some(program) = argv.first().and_then(|p| find(root, p)) else {
         return Ok(None);
     };
-    let pid = child.id();
-    let (tx, rx) = std::sync::mpsc::channel();
-    // Its stdout closes once it and every child holding it are done.
-    std::thread::spawn(move || {
-        let mut out = Vec::new();
-        let _ = child.stdout.take().unwrap().read_to_end(&mut out);
-        let _ = tx.send(child.wait().map(|status| (status, out)));
-    });
-    match rx.recv_timeout(Duration::from_secs(limit)) {
-        Ok(done) => Ok(done.ok()),
-        Err(_) => {
-            // SAFETY: kill(2) on the process group it leads; it touches no memory.
-            #[cfg(unix)]
-            unsafe {
-                libc::kill(-(pid as i32), libc::SIGKILL);
-            }
-            Err(format!("`{}` timed out after {limit} s", argv.join(" ")))
-        }
+    let mut command = Command::new(program);
+    command.args(&argv[1..]).current_dir(root);
+    match bounded(&mut command, Vec::new(), Some(Duration::from_secs(limit))) {
+        Ok(out) => Ok(out.ok().map(|o| (o.status, o.stdout))),
+        Err(TimedOut) => Err(format!("`{}` timed out after {limit} s", argv.join(" "))),
     }
+}
+
+/// A run killed at its limit.
+pub struct TimedOut;
+
+/// Runs `command` fed `input`, in its own process group, and answers what it
+/// did, or that it cannot start. Past `limit` it is killed with every process
+/// it started: its output is lost and Err says so.
+pub fn bounded(
+    command: &mut Command,
+    input: Vec<u8>,
+    limit: Option<Duration>,
+) -> Result<std::io::Result<Output>, TimedOut> {
+    command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    // Its own process group, so a kill reaches the children it started too.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(command, 0);
+    let mut child = match command.spawn() {
+        Ok(child) => child,
+        Err(e) => return Ok(Err(e)),
+    };
+    let pid = child.id();
+    let mut stdin = child.stdin.take().unwrap();
+    // A program that does not read its stdin closes the pipe: not a fault.
+    std::thread::spawn(move || stdin.write_all(&input));
+    let (tx, rx) = std::sync::mpsc::channel();
+    // Its output closes once it and every child holding it are done.
+    std::thread::spawn(move || tx.send(child.wait_with_output()));
+    let done = match limit {
+        Some(limit) => rx.recv_timeout(limit).ok(),
+        None => rx.recv().ok(),
+    };
+    done.ok_or_else(|| {
+        // SAFETY: kill(2) on the process group it leads; it touches no memory.
+        #[cfg(unix)]
+        unsafe {
+            libc::kill(-(pid as i32), libc::SIGKILL);
+        }
+        TimedOut
+    })
 }

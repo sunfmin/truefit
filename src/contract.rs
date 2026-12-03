@@ -4,13 +4,13 @@
 use crate::config::{CONFIG, Config, load};
 use crate::date;
 use crate::fault;
-use crate::host::{find, quiet, read, scratch, write};
+use crate::host::{TimedOut, bounded, find, quiet, read, scratch, write};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
+use std::time::{Duration, Instant};
 
 const PARTS: [&str; 4] = ["exit", "stdout", "stderr", "files"];
 
@@ -22,6 +22,8 @@ pub struct Settings {
     pub fresh_days: u64,
     /// Seconds a `ready` or `version` command may take before it is killed.
     pub fact_limit: u64,
+    /// Seconds `next`'s real run of a stale contract may take before it is killed.
+    pub real_limit: u64,
 }
 
 impl Default for Settings {
@@ -30,6 +32,7 @@ impl Default for Settings {
             standins: None,
             fresh_days: 30,
             fact_limit: 10,
+            real_limit: 300,
         }
     }
 }
@@ -137,20 +140,10 @@ pub fn run(root: &Path, real: Option<Option<&str>>) -> Result<(Value, bool), Vec
     let mut reports = Vec::new();
     let mut next = Vec::new();
     for s in chosen {
-        let rules: Vec<(regex_lite::Regex, &str)> = s
-            .normalise
-            .iter()
-            .map(|n| {
-                (
-                    regex_lite::Regex::new(&n.pattern).unwrap(),
-                    n.replace.as_str(),
-                )
-            })
-            .collect();
         let report = if real.is_some() {
-            check_real(root, s, &rules, limit)
+            check_real(root, s, limit)
         } else {
-            check_standin(root, s, &rules)
+            check_standin(root, s)
         };
         match report["result"].as_str() {
             Some("pass") => {}
@@ -253,13 +246,14 @@ pub fn faults(standins: &[Standin]) -> Vec<Value> {
     faults
 }
 
-fn check_standin(root: &Path, s: &Standin, rules: &[(regex_lite::Regex, &str)]) -> Value {
+fn check_standin(root: &Path, s: &Standin) -> Value {
+    let rules = &s.rules();
     let mut ok = true;
     let cases: Vec<Value> = s
         .case
         .iter()
         .map(
-            |c| match answer(root, &s.run, c, rules, Some(&s.fault_env)) {
+            |c| match answer(root, &s.run, c, rules, Some(&s.fault_env), None) {
                 Ok(_) => json!({"case": c.name, "result": "ran"}),
                 Err(e) => {
                     ok = false;
@@ -272,7 +266,15 @@ fn check_standin(root: &Path, s: &Standin, rules: &[(regex_lite::Regex, &str)]) 
            "real_run": read(root, &record_file(&s.name))})
 }
 
-fn check_real(root: &Path, s: &Standin, rules: &[(regex_lite::Regex, &str)], limit: u64) -> Value {
+/// The real run of `s` here, writing nothing; Err is the report of one not
+/// run at all. Past `deadline` (the instant and the
+/// `real_limit` it is) it is killed, not run.
+fn real_run(
+    root: &Path,
+    s: &Standin,
+    limit: u64,
+    deadline: Option<(Instant, u64)>,
+) -> Result<Run, Value> {
     let needs = if s.needs.is_empty() {
         format!("`{}` on PATH", s.real[0])
     } else {
@@ -281,15 +283,16 @@ fn check_real(root: &Path, s: &Standin, rules: &[(regex_lite::Regex, &str)], lim
     let not_run =
         |why: String| json!({"name": s.name, "result": "not run", "why": why, "needs": needs});
     if find(root, &s.real[0]).is_none() {
-        return not_run(format!("`{}` is not found here", s.real[0]));
+        return Err(not_run(format!("`{}` is not found here", s.real[0])));
     }
-    if let Err(why) = ready(root, &s.ready, limit) {
-        return not_run(why);
-    }
+    ready(root, &s.ready, limit).map_err(not_run)?;
+    let rules = &s.rules();
+    let at = deadline.map(|(at, _)| at);
     let mut ok = true;
     let mut cases = Vec::new();
     let mut differing = Vec::new();
     let mut unrun = Vec::new();
+    let mut blocked = Vec::new();
     for c in &s.case {
         if let Err(why) = ready(root, &c.ready, limit) {
             let needs = if c.needs.is_empty() {
@@ -298,13 +301,21 @@ fn check_real(root: &Path, s: &Standin, rules: &[(regex_lite::Regex, &str)], lim
                 c.needs.clone()
             };
             cases.push(json!({"case": c.name, "result": "not run", "why": why, "needs": needs}));
+            blocked.push(format!("case {} needs {needs}", c.name));
             unrun.push(needs);
             continue;
         }
         let (stand, real) = (
-            answer(root, &s.run, c, rules, Some(&s.fault_env)),
-            answer(root, &s.real, c, rules, None),
+            answer(root, &s.run, c, rules, Some(&s.fault_env), at),
+            answer(root, &s.real, c, rules, None, at),
         );
+        if let Some((at, secs)) = deadline
+            && Instant::now() >= at
+        {
+            return Err(not_run(format!(
+                "its real run passed [contract] real_limit ({secs} s) and was killed"
+            )));
+        }
         let case = match (stand, real) {
             (Ok(a), Ok(b)) => {
                 let differ = differ(&s.compare, &a, &b);
@@ -319,7 +330,10 @@ fn check_real(root: &Path, s: &Standin, rules: &[(regex_lite::Regex, &str)], lim
             }
             (a, b) => {
                 ok = false;
-                json!({"case": c.name, "result": "cannot run", "standin": a.err(), "real": b.err()})
+                let (a, b) = (a.err(), b.err());
+                let errs: Vec<&str> = a.iter().chain(&b).map(String::as_str).collect();
+                blocked.push(format!("case {} cannot run: {}", c.name, errs.join("; ")));
+                json!({"case": c.name, "result": "cannot run", "standin": a, "real": b})
             }
         };
         cases.push(case);
@@ -330,8 +344,32 @@ fn check_real(root: &Path, s: &Standin, rules: &[(regex_lite::Regex, &str)], lim
     if ok && !unrun.is_empty() {
         report["result"] = "not run".into();
         report["needs"] = unrun.join("; ").into();
-        ok = false;
     }
+    Ok(Run {
+        report,
+        differing,
+        blocked,
+    })
+}
+
+/// A real run that ran: its report (`result` pass, fail or not run, and its
+/// cases), the cases that differ, and why each case not run or failing to run.
+struct Run {
+    report: Value,
+    differing: Vec<Value>,
+    blocked: Vec<String>,
+}
+
+fn check_real(root: &Path, s: &Standin, limit: u64) -> Value {
+    let Run {
+        mut report,
+        differing,
+        ..
+    } = match real_run(root, s, limit, None) {
+        Ok(run) => run,
+        Err(not_run) => return not_run,
+    };
+    let ok = report["result"] == "pass";
     let installed = version(root, s, limit);
     let record = json!({"date": crate::date::today(), "version": installed.as_ref().ok()});
     // The last real run's differing cases, kept until a real run finds none.
@@ -369,6 +407,18 @@ fn check_real(root: &Path, s: &Standin, rules: &[(regex_lite::Regex, &str)], lim
 }
 
 impl Standin {
+    /// Its `normalise` rules, compiled (`faults` refuses one that is no regex).
+    fn rules(&self) -> Vec<(regex_lite::Regex, &str)> {
+        (self.normalise.iter())
+            .map(|n| {
+                (
+                    regex_lite::Regex::new(&n.pattern).unwrap(),
+                    n.replace.as_str(),
+                )
+            })
+            .collect()
+    }
+
     /// The stand-in itself, as a path or `run[0]`'s word, and the real
     /// program it stands in for. `run` may start with a wrapper: the stand-in
     /// is its word naming a file under `standins` (`[contract] standins`), by
@@ -449,16 +499,46 @@ pub fn tasks(root: &Path, config: &Config) -> (Vec<Value>, Vec<String>) {
             ));
             None
         });
-        tasks.extend(stale(
-            root,
-            s,
-            real,
-            installed,
-            today,
-            config.contract.fresh_days,
-        ));
+        let fresh_days = config.contract.fresh_days;
+        let record = read(root, &record_file(&s.name));
+        let mut why = stale(&record, installed.as_deref(), today, fresh_days);
+        // The last real run's differing cases, unless a real run here is newer.
+        let mut differ = read(root, &differ_file(&s.name));
+        if !why.is_empty() {
+            let limit = config.contract.real_limit;
+            let start = Instant::now();
+            let deadline = (start + Duration::from_secs(limit), limit);
+            match real_run(root, s, config.contract.fact_limit, Some(deadline)) {
+                Ok(run) if run.report["result"] == "pass" => {
+                    notes.push(format!(
+                        "stand-in {} is stale ({}), but its real run here, by next, found every case agrees: {} cases, version {}, {} s; a stale-contract task waits for a real run that cannot run or differs",
+                        s.name,
+                        why.join("; "),
+                        s.case.len(),
+                        installed.as_deref().unwrap_or("unknown"),
+                        start.elapsed().as_secs()
+                    ));
+                    why.clear();
+                    differ = Value::Null;
+                }
+                Ok(run) if !run.differing.is_empty() => {
+                    why.clear();
+                    differ = json!({"date": date::today(), "version": installed, "cases": run.differing});
+                }
+                Ok(run) => why.push(format!(
+                    "its real run here could not run every case: {}",
+                    run.blocked.join("; ")
+                )),
+                Err(report) => why.push(format!(
+                    "its real run here is not run: {}",
+                    report["why"].as_str().unwrap_or("")
+                )),
+            }
+        }
+        if !why.is_empty() {
+            tasks.push(stale_task(s, real, record, installed, fresh_days, why));
+        }
         tasks.extend(standin_without_faults(root, s, (&program, real)));
-        let differ = read(root, &differ_file(&s.name));
         if !differ.is_null() {
             tasks.push(differing(s, (&program, real), differ));
         }
@@ -480,18 +560,10 @@ fn no_contract(path: &str, glob: &str) -> Value {
     })
 }
 
-/// A `stale-contract` task, if `s`'s last passing real run is missing, older
-/// than `fresh_days`, or against another version than the one installed.
-fn stale(
-    root: &Path,
-    s: &Standin,
-    real: &str,
-    installed: Option<String>,
-    today: u64,
-    fresh_days: u64,
-) -> Option<Value> {
-    let file = record_file(&s.name);
-    let record = read(root, &file);
+/// Why a contract is stale, if it is: its last passing real run (`record`) is
+/// missing, older than `fresh_days`, or against another version than the one
+/// installed.
+fn stale(record: &Value, installed: Option<&str>, today: u64, fresh_days: u64) -> Vec<String> {
     let mut why = Vec::new();
     if record.is_null() {
         why.push("no real run of it has passed".to_string());
@@ -504,24 +576,34 @@ fn stale(
             ));
         }
     }
-    if let (Some(then), Some(now)) = (record["version"].as_str(), &installed)
+    if let (Some(then), Some(now)) = (record["version"].as_str(), installed)
         && then != now
     {
         why.push(format!(
             "it passed against version {then}; {now} is installed"
         ));
     }
-    if why.is_empty() {
-        return None;
-    }
-    Some(json!({
+    why
+}
+
+/// The `stale-contract` task of `s`, stale for `why`.
+fn stale_task(
+    s: &Standin,
+    real: &str,
+    record: Value,
+    installed: Option<String>,
+    fresh_days: u64,
+    why: Vec<String>,
+) -> Value {
+    let file = record_file(&s.name);
+    json!({
         "kind": "stale-contract",
         "summary": format!("stand-in {}: {}", s.name, why.join("; ")),
         "files": [file],
         "evidence": {"standin": s.name, "real_run": record, "installed": installed, "fresh_days": fresh_days, "why": why},
         "steps": format!("Run the accept command where `{0}` runs. When every case agrees, commit {file}: the contract is fresh. When a case differs, make the stand-in answer as `{0}` does (the differing case's answers are printed), never the case or a normalise rule to hide what the system reads, and run it again. When it is not run, give it what it `needs` here.", real),
         "accept": format!("truefit contract --real {}", s.name),
-    }))
+    })
 }
 
 /// A `standin-without-faults` task, if `s` declares no fault and no
@@ -636,6 +718,8 @@ fn answer(
     rules: &[(regex_lite::Regex, &str)],
     // The variable that tells the stand-in a case's fault; None on the real side.
     fault_env: Option<&str>,
+    // When it is killed, if ever.
+    deadline: Option<Instant>,
 ) -> Result<Answer, String> {
     let program = find(root, &prefix[0]).ok_or_else(|| format!("`{}` is not found", prefix[0]))?;
     let work = scratch()?;
@@ -644,20 +728,17 @@ fn answer(
             copy(&root.join(dir), &work)
                 .map_err(|e| format!("cannot copy case dir `{dir}`: {e}"))?;
         }
-        let mut child = Command::new(&program)
+        let mut command = Command::new(&program);
+        command
             .args(&prefix[1..])
             .args(&c.args)
             .envs(&c.env)
             .envs(fault_env.zip(c.fault.as_deref()))
-            .current_dir(&work)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
+            .current_dir(&work);
+        let left = deadline.map(|d| d.saturating_duration_since(Instant::now()));
+        let out = bounded(&mut command, c.stdin.clone().into_bytes(), left)
+            .map_err(|TimedOut| format!("`{}` was killed at its limit", program.display()))?
             .map_err(|e| format!("cannot run `{}`: {e}", program.display()))?;
-        // A program that does not read its stdin closes the pipe: not a fault.
-        let _ = child.stdin.take().unwrap().write_all(c.stdin.as_bytes());
-        let out = child.wait_with_output().map_err(|e| e.to_string())?;
         let norm = |b: &[u8]| normalise(&String::from_utf8_lossy(b), &work, rules);
         let files = c
             .files
