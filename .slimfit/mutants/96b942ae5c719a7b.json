@@ -1,0 +1,28 @@
+{
+  "tree": "7e5e2e135a141848f99388e36dbef01f1fa0b6f9+d1fba762150c532c",
+  "picker": "codex:01a23a42-e536-7033-9f94-2e746628f046:default",
+  "author": "claude-code:fff785de-2e4f-5cd7-bfa0-a33708cad9dc:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/host.rs:122:28: delete - in quiet",
+        "why": "The timeout test checks the reported fault and may miss a descendant left running when only the shell is killed.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/promise.rs:189:40: replace && with || in listing",
+        "why": "Every test fixture that configures a listing also names a test, so it may miss an unwanted command run for a bare test check.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/promise.rs:169:27: replace > with >= in run",
+        "why": "The test checks for the naming hint when unnamed promises exist and may miss a spurious hint when all checks are named.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 154
+}
