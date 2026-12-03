@@ -1906,7 +1906,7 @@ fn a_promise_of_what_runs_at_once_needs_sim_and_model_or_a_reason() {
     let (code, out) = truefit_in(&dir, &["promise"]);
     assert_eq!(
         (code, &out["promises"][0]["status"]),
-        (Some(0), &"checked".into()),
+        (Some(0), &"unnamed".into()),
         "{out:#}"
     );
     // Said so where its words do not tell.
@@ -1920,6 +1920,127 @@ fn a_promise_of_what_runs_at_once_needs_sim_and_model_or_a_reason() {
     std::fs::write(dir.join("truefit.toml"), sim_only).unwrap();
     let (_, out) = truefit_in(&dir, &["promise"]);
     assert_eq!(out["promises"][0]["status"], "unchecked", "{out:#}");
+}
+
+#[test]
+fn a_test_check_names_its_tests_and_truefit_finds_them_in_the_suites_listing() {
+    let promise = |name: &str, check: &str| {
+        format!(
+            "[[promise]]\nname = \"{name}\"\nsays = \"It never {name}.\"\nsource = \"SPEC.md:1\"\ncheck = [\"{check}\"]\n"
+        )
+    };
+    let listed = promise("listed", "test kept_once, test_two");
+    let renamed = promise("renamed", "test kept_twice");
+    let partly = promise("partly", "test once");
+    let (bare, bare_too) = (promise("bare", "test"), promise("bare-too", "test"));
+    let head = "[promises]\nsources = []\ntests = \"./list-tests --list\"\n";
+    let dir = config(
+        "promise-tests",
+        &format!("{head}{listed}{renamed}{partly}{bare}{bare_too}"),
+    );
+    // cargo's listing (`<path>::<name>: test`), swift's (`<Suite>/<name>`) and a count line.
+    let script = dir.join("list-tests");
+    std::fs::write(
+        &script,
+        "#!/bin/sh\n[ \"$1\" = --list ] || exit 3\nprintf 'cli::kept_once: test\\nSuite.Case/test_two\\n2 tests, 0 benchmarks\\n'\n",
+    )
+    .unwrap();
+    Command::new("chmod")
+        .arg("+x")
+        .arg(&script)
+        .status()
+        .unwrap();
+    let (code, out) = truefit_in(&dir, &["promise"]);
+    assert_eq!(code, Some(1), "{out:#}");
+    assert_eq!(
+        statuses(&out),
+        [
+            ("listed", "checked"),
+            ("renamed", "unchecked"),
+            ("partly", "unchecked"),
+            ("bare", "unnamed"),
+            ("bare-too", "unnamed"),
+        ],
+        "{out:#}"
+    );
+    assert!(
+        out["promises"][1]["why"]
+            .as_str()
+            .unwrap()
+            .contains("`kept_twice`"),
+        "{out:#}"
+    );
+    let (_, next) = truefit_in(&dir, &["next", "--all"]);
+    assert_eq!(next["counts"]["unchecked-promise"], 2, "{next:#}");
+    // Bare `test` checks are named in one task, and do not fail the exit.
+    std::fs::write(
+        dir.join("truefit.toml"),
+        format!("{head}{listed}{bare}{bare_too}"),
+    )
+    .unwrap();
+    let (code, out) = truefit_in(&dir, &["promise"]);
+    assert_eq!(code, Some(0), "{out:#}");
+    assert!(out["next"].as_str().unwrap().contains("unnamed"), "{out:#}");
+    let (_, next) = truefit_in(&dir, &["next", "--all"]);
+    assert_eq!(
+        next["counts"],
+        serde_json::json!({"name-tests": 1}),
+        "{next:#}"
+    );
+    let task = &next["tasks"][0];
+    let named: Vec<&str> = task["evidence"]["promises"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(named, ["bare", "bare-too"], "{task:#}");
+    assert_eq!(task["accept"], "truefit promise");
+    // Without a listing, a named test cannot be seen.
+    std::fs::write(
+        dir.join("truefit.toml"),
+        format!("[promises]\nsources = []\n{listed}"),
+    )
+    .unwrap();
+    let (code, out) = truefit_in(&dir, &["promise"]);
+    assert_eq!(
+        (code, &out["promises"][0]["status"]),
+        (Some(1), &"unchecked".into()),
+        "{out:#}"
+    );
+    assert!(
+        out["promises"][0]["why"]
+            .as_str()
+            .unwrap()
+            .contains("[promises] tests"),
+        "{out:#}"
+    );
+    // A listing that fails, or runs past its bound, is a fault.
+    for (tests, says) in [
+        ("./list-tests", "did not succeed"),
+        ("sleep 5", "timed out after 1 s"),
+    ] {
+        std::fs::write(
+            dir.join("truefit.toml"),
+            format!("[promises]\nsources = []\ntests = \"{tests}\"\ntests_limit = 1\n{listed}"),
+        )
+        .unwrap();
+        for command in ["promise", "next"] {
+            let (code, out) = truefit_in(&dir, &[command]);
+            assert_eq!(code, Some(2), "{out:#}");
+            assert!(
+                out["error"][0]["fault"].as_str().unwrap().contains(says),
+                "{out:#}"
+            );
+        }
+    }
+    // An empty name is no name.
+    std::fs::write(
+        dir.join("truefit.toml"),
+        format!("{head}{}", promise("empty", "test a,,b")),
+    )
+    .unwrap();
+    assert_eq!(truefit_in(&dir, &["promise"]).0, Some(2));
 }
 
 #[test]

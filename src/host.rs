@@ -3,8 +3,8 @@
 
 use crate::fault;
 use serde_json::Value;
-use std::path::{Path, PathBuf};
 use std::io::Read;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::time::Duration;
 
