@@ -2,6 +2,7 @@
 //! checked by TLC as a behaviour of one of them. TLC itself is `tlc`'s.
 
 use crate::config::{self, CONFIG};
+use crate::counterexample;
 use crate::date;
 use crate::fault;
 use crate::host;
@@ -179,8 +180,67 @@ pub fn run(
     if ok {
         next.push("nothing: every model passes; check real runs against them with `truefit model --trace <file>`");
     }
+    // A kept counterexample is reported, never the exit's: the committed
+    // config's verdict stays the gate's, and `truefit next` asks for it.
+    let mut kept =
+        (reports.iter()).flat_map(|r| r["counterexamples"].as_array().into_iter().flatten());
+    if kept.any(|c| c["result"] == "fails" && c.get("mark").is_none()) {
+        next.push("a kept counterexample still `fails` (`counterexamples`): fix the design or the model so it passes, or mark it `not` with the owner's decision, as `truefit next` asks; it does not fail this exit");
+    }
     Ok((
         json!({"models": reports, "tlc": tlc, "next": next.join("; ")}),
+        ok,
+    ))
+}
+
+/// `truefit model <name> --config <cfg> [--keep] [--limit <s>]`: model
+/// `name` checked under another config, within `limit` (its own when none);
+/// with `keep`, a behaviour breaking an invariant is kept as a counterexample.
+pub fn explore(
+    root: &Path,
+    name: &str,
+    cfg: &str,
+    keep: bool,
+    limit: Option<u64>,
+) -> Result<(Value, bool), Vec<Value>> {
+    let models = config::load(root)?.model;
+    let m = models.iter().find(|m| m.name == name).ok_or_else(|| {
+        vec![fault(
+            format!("no model `{name}` in {CONFIG}"),
+            format!("name a [[model]] of {CONFIG}"),
+        )]
+    })?;
+    let text = std::fs::read_to_string(root.join(cfg)).map_err(|e| {
+        vec![fault(
+            format!("cannot read config {cfg}: {e}"),
+            "name a TLC config file, relative to truefit.toml: the committed one with deeper bounds or other constants",
+        )]
+    })?;
+    let limit = limit.unwrap_or(m.limit);
+    let (jar, installed) = tlc::install()?;
+    let mut r = check_config(root, m, &jar, &text, limit)?;
+    r["config"] = cfg.into();
+    let next = match r["result"].as_str() {
+        Some("passes") => format!("nothing: model {name} passes under {cfg} too"),
+        Some("fails") if keep => {
+            r["kept"] = counterexample::keep(root, name, cfg, &text, limit, &r)?.into();
+            format!(
+                "commit {}: every `truefit model {name}` reruns it, and `truefit next` asks for it until it passes or is marked `not`",
+                counterexample::DIR
+            )
+        }
+        Some("fails") => format!(
+            "keep the counterexample, never only write it in a comment: `truefit model {name} --config {cfg} --keep`"
+        ),
+        Some("timed out") => {
+            "TLC cannot finish within the limit: give it a larger `--limit`, or smaller bounds"
+                .into()
+        }
+        _ => "TLC could not check the model under this config: correct it by its `output`".into(),
+    };
+    let ok = r["result"] == "passes";
+    Ok((
+        json!({"model": r, "tlc": tlc::pinned(&jar, installed), "next": next}),
         ok,
     ))
 }
@@ -235,6 +295,7 @@ fn check_backed(root: &Path, m: &Model, jar: &Path) -> Result<Value, Vec<Value>>
         traces(root, &m.name, "accept"),
         traces(root, &m.name, "reject"),
     );
+    let kept = counterexample::kept(root, &m.name);
     // TLC's own check first, as it takes the longest; then each trace's.
     let mut jobs: Vec<(String, Job<'_>)> = vec![(
         format!("model {}", m.name),
@@ -246,16 +307,27 @@ fn check_backed(root: &Path, m: &Model, jar: &Path) -> Result<Value, Vec<Value>>
         let job: Job<'_> = Box::new(move || check_trace(root, m, jar, f, against));
         (format!("trace {f}"), job)
     }));
-    // One answer per job, in its place: TLC's, each accept trace's, then
-    // each reject trace's pair.
+    jobs.extend(kept.iter().map(|k| {
+        let job: Job<'_> = Box::new(move || check_config(root, m, jar, k.config().0, k.config().1));
+        (format!("counterexample {}", k.file), job)
+    }));
+    // One answer per job, in its place: TLC's, each accept trace's, each
+    // reject trace's pair, then each kept counterexample's.
     let mut answers = pooled(jobs, bound()).into_iter();
     let r = answers.next().unwrap_or(Ok(Value::Null));
     let accepted: Result<Vec<Value>, Vec<Value>> = answers.by_ref().take(accept.len()).collect();
+    let mut pairs = answers.by_ref().take(2 * reject.len());
     let rejected: Result<Vec<(Value, Value)>, Vec<Value>> =
-        std::iter::from_fn(|| Some((answers.next()?, answers.next()?)))
+        std::iter::from_fn(|| Some((pairs.next()?, pairs.next()?)))
             .map(|(n, i)| Ok((n?, i?)))
             .collect();
     let (mut r, accepted, rejected) = (r?, accepted?, rejected?);
+    let reruns: Vec<Value> = kept
+        .iter()
+        .zip(answers)
+        .map(|(k, a)| counterexample::rerun(root, k, &a?))
+        .collect::<Result<_, _>>()?;
+    r["counterexamples"] = reruns.into();
     let mut wrong = Vec::new();
     for t in &accepted {
         if t["result"] != "allowed" {
@@ -440,8 +512,52 @@ pub fn unbacked(root: &Path, models: &[Model], model: &str, promise: &str) -> Op
 
 fn check(root: &Path, m: &Model, jar: &Path) -> Result<Value, Vec<Value>> {
     let (spec, cfg) = paths(root, m)?;
-    let t = tlc::run(jar, &bounds(root, m), tlc::workdir()?, &cfg, &spec)?;
-    let mut r = json!({"name": m.name, "spec": m.spec, "seconds": t.seconds, "limit": m.limit});
+    check_with(root, m, jar, &spec, &cfg, tlc::workdir()?, m.limit)
+}
+
+/// `m` checked under a config's `text` (not its committed one) within `limit`.
+fn check_config(
+    root: &Path,
+    m: &Model,
+    jar: &Path,
+    text: &str,
+    limit: u64,
+) -> Result<Value, Vec<Value>> {
+    let (spec, _) = paths(root, m)?;
+    let work = tlc::workdir()?;
+    // TLC reads a config beside its spec: a copy of the spec goes beside it,
+    // and the modules it extends are still read beside the original.
+    let (copy, cfg) = (
+        work.join(spec.file_name().unwrap_or_default()),
+        work.join("TruefitConfig.cfg"),
+    );
+    let written = std::fs::copy(&spec, &copy).and_then(|_| std::fs::write(&cfg, text));
+    written.map_err(|e| {
+        vec![fault(
+            format!("cannot write the config to check: {e}"),
+            "free the temporary directory",
+        )]
+    })?;
+    check_with(root, m, jar, &copy, &cfg, work, limit)
+}
+
+/// TLC's check of `spec` (`m`'s, or a copy) under `cfg`, in `work`, within
+/// `limit`; the modules it extends are read beside `m`'s spec.
+fn check_with(
+    root: &Path,
+    m: &Model,
+    jar: &Path,
+    spec: &Path,
+    cfg: &Path,
+    work: PathBuf,
+    limit: u64,
+) -> Result<Value, Vec<Value>> {
+    let bounds = tlc::Bounds {
+        limit,
+        ..bounds(root, m)
+    };
+    let t = tlc::run(jar, &bounds, work, cfg, spec)?;
+    let mut r = json!({"name": m.name, "spec": m.spec, "seconds": t.seconds, "limit": limit});
     let read = t.read;
     if t.exit.is_none() {
         r["result"] = "timed out".into();
@@ -659,23 +775,25 @@ pub fn owns(models: &[Model], file: &str) -> bool {
     })
 }
 
-/// The `stale-model` tasks: a model whose covered files changed since the
-/// commit its coverage record names; and notes on what was not compared.
+/// The `counterexample` tasks (a kept counterexample that still fails, not
+/// marked `not`) and the `stale-model` tasks (a model whose covered files
+/// changed since the commit its coverage record names); and notes on what
+/// was not compared.
 pub fn tasks(root: &Path, models: &[Model]) -> (Vec<Value>, Vec<String>) {
     let git = |args: &[&str]| host::git(root, args);
+    let mut tasks = counterexample::tasks(root, models);
     if models.is_empty() {
-        return (vec![], vec![]);
+        return (tasks, vec![]);
     }
     if git(&["rev-parse", "--show-toplevel"]).is_none() {
         return (
-            vec![],
+            tasks,
             vec![format!(
                 "{} is in no git repo: models' coverage is not compared with their commits",
                 root.display()
             )],
         );
     }
-    let mut tasks = Vec::new();
     for m in models {
         let mut files: Vec<&str> = m.covers.iter().map(|c| c.file.as_str()).collect();
         files.dedup();
@@ -724,7 +842,7 @@ pub fn tasks(root: &Path, models: &[Model]) -> (Vec<Value>, Vec<String>) {
             "summary": format!("model {}: {why}", m.name),
             "files": files,
             "evidence": {"model": m.name, "commit": m.commit, "changed": covered},
-            "steps": format!("Read what changed in the covered code (`git diff {} -- <file>`) against each action that covers it (`covers`). Where the code's steps changed, change the model `{}` to match, action for action, and its `covers`; where they did not, the model still holds. Run the accept command until it passes (a failure is a bug in the design or the model: read its behaviour, never weaken the property), then set the model's `commit` in {CONFIG} to the commit you confirmed it at and commit.", m.commit, m.spec),
+            "steps": format!("Read what changed in the covered code (`git diff {} -- <file>`) against each action that covers it (`covers`). Where the code's steps changed, change the model `{}` to match, action for action, and its `covers`; where they did not, the model still holds. Run the accept command until it passes (a failure is a bug in the design or the model: read its behaviour, never weaken the property), then set the model's `commit` in {CONFIG} to the commit you confirmed it at and commit. A counterexample you find beyond the committed config (deeper bounds, other constants) is kept, never only written in a comment: `truefit model {} --config <cfg> --keep`, and commit it.", m.commit, m.spec, m.name),
             "accept": format!("truefit model {}", m.name),
         }));
     }
