@@ -107,6 +107,15 @@
       "test": "truefit::cli::a_stand_in_behind_a_wrapper_is_the_run_word_under_standins",
       "hash": "f57dde79e1661b04",
       "reason": "No assertion maps: it checks a wrapped stand-in's run word in next's tasks and that its no_faults sha256 tracks the stand-in, not the wrapper; the overlapping test checks fact_limit timeouts killing a ready/version command's children. Their truefit.toml setups conflict (wrapper + fake scripts vs. hanging ready/version), and a merge would hide which behaviour failed."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::cli::a_counterexample_beyond_the_committed_config_is_kept_rerun_and_asked_for_until_fixed_or_marked",
+      "kind": "slow-test",
+      "hash": "3ad903d9a7d5521c",
+      "seconds": 4.625,
+      "suite_seconds": 30.446,
+      "reason": "Its time is real TLC: 8 JVM runs at ~0.3 s CPU each (no --keep, --keep, then three `truefit model` runs each of the committed config and the kept counterexample: unmarked, marked not, fixed) and one real 1 s --limit timeout (~0.87 s CPU, the --config branch's 'larger --limit' next, distinct from the committed-config timeout test). Each run checks a distinct branch against the real program; the JVM is already C1 + CDS and the model already tiny (Max 3/6)."
     }
   ],
   "kept_files": [
