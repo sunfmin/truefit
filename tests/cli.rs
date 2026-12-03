@@ -1996,6 +1996,18 @@ fn a_test_check_names_its_tests_and_truefit_finds_them_in_the_suites_listing() {
         .collect();
     assert_eq!(named, ["bare", "bare-too"], "{task:#}");
     assert_eq!(task["accept"], "truefit promise");
+    // Once each is named, nothing asks for names.
+    std::fs::write(dir.join("truefit.toml"), format!("{head}{listed}")).unwrap();
+    let (code, out) = truefit_in(&dir, &["promise"]);
+    assert_eq!(code, Some(0), "{out:#}");
+    assert!(
+        !out["next"].as_str().unwrap().contains("unnamed"),
+        "{out:#}"
+    );
+    // The listing runs only when a promise names a test.
+    let broken = "[promises]\nsources = []\ntests = \"exit 1\"\n";
+    std::fs::write(dir.join("truefit.toml"), format!("{broken}{bare}")).unwrap();
+    assert_eq!(truefit_in(&dir, &["promise"]).0, Some(0));
     // Without a listing, a named test cannot be seen.
     std::fs::write(
         dir.join("truefit.toml"),
