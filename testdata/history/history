@@ -2,16 +2,30 @@
 # Makes this directory a git repo whose history has two fixes of ledger.awk:
 # one whose subject says fix, one naming an issue (fixture#2) whose title,
 # as its landing commit gives it, says duplicate. README.md changes with
-# both, but is no code; ledger.awk also changes in a commit that is no fix.
+# both, but is no code; nor are truefit.toml and the model's spec, which
+# change with both too. ledger.awk also changes in a commit that is no fix,
+# and in the work and landing of truefit's own task (fixture#3), whose
+# title says lost but which is no fix.
 set -eu
 cd "$(dirname "$0")"
 git init -q
 commit() { git -c user.name=sample -c user.email=sample@example.invalid commit -q "$@"; }
-step() { printf '%s\n' "$2" >> ledger.awk; printf '%s\n' "$2" >> README.md; git add .; commit -m "$1"; }
-git add truefit.toml history
+step() {
+    printf '%s\n' "$2" >> ledger.awk
+    printf '%s\n' "$2" >> README.md
+    printf '\\* %s\n' "$1" >> models/Ledger.tla
+    printf '# %s\n' "$1" >> truefit.toml
+    git add .
+    commit -m "$1"
+}
+mkdir -p models
+printf -- '---- MODULE Ledger ----\n' > models/Ledger.tla
+git add truefit.toml history models
 commit -m "A ledger"
 step "Charge each order" '{ charged[$1] += $2 }'
 step "Fix a charge lost when the order id has a space" 'BEGIN { FS = "\t" }'
 step "Charge an order once, however often it is sent (fixture#2)" '!seen[$0]++ { charged[$1] += $2 }'
 commit --allow-empty -m "Land fixture#2: A charge sent twice is a duplicate"
 step "Print the totals" 'END { for (o in charged) print o, charged[o] }'
+step "Tie the ledger's totals to its model (fixture#3)" '# totals: Ledger.tla Print'
+step "Land fixture#3: truefit 0.1.26 unbacked-model: ledger: a lost charge is never charged" '# reject trace: a lost charge'

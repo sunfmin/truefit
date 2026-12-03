@@ -31,13 +31,14 @@ const CONCURRENT: &str = "at once, concurrent, concurrently, in parallel, simult
 同時, 並行, 並列, 順不同, 再試行, リトライ, クラッシュ, 再起動, 中断, 失われ, 重複, 二重, 一度だけ";
 
 /// `[promises]`: the files whose sentences are candidates, how many days of
-/// history the fixes are read from, and the command that lists the suite's
-/// tests, with the seconds it may take.
+/// history the fixes are read from, how many fixes make a file fixed often,
+/// and the command that lists the suite's tests, with the seconds it may take.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Sources {
     sources: Vec<String>,
     pub history_days: u64,
+    pub fixed_often: usize,
     tests: Option<String>,
     tests_limit: u64,
 }
@@ -49,6 +50,7 @@ impl Default for Sources {
                 .map(String::from)
                 .into(),
             history_days: 180,
+            fixed_often: 3,
             tests: None,
             tests_limit: 120,
         }
@@ -96,6 +98,12 @@ impl Promise {
 /// What is wrong in the `[[promise]]` declarations.
 pub fn faults(config: &Config) -> Vec<Value> {
     let mut faults = Vec::new();
+    if config.promises.fixed_often == 0 {
+        faults.push(fault(
+            "[promises] fixed_often is 0, which would make every file fixed often",
+            "give the fixes in `history_days` that make a file fixed often, 1 or more (default 3)",
+        ));
+    }
     for (i, p) in config.promise.iter().enumerate() {
         let n = &p.name;
         if config.promise[..i].iter().any(|q| &q.name == n) {

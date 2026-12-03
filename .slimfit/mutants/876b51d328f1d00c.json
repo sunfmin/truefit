@@ -1,0 +1,27 @@
+{
+  "tree": "2c6e1c3aff283246edd65bfd421f14d4d2403a94+d1fba762150c532c",
+  "picker": "codex:01a23a53-0e2b-7113-ad52-fae2d48f9ea2:default",
+  "author": "claude-code:12b9d826-8330-5f5f-a420-8c4ac6d59f8a:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/history.rs:25:65: replace > with >= in tasks",
+        "why": "The CLI test checks the note when two files qualify, leaving a repo with no model or simulation and zero qualifying files untested.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/promise.rs:95:5: replace faults -> Vec<Value> with vec![]",
+        "why": "The changed tests exercise positive thresholds, so they may miss the loss of the configuration fault for an explicit zero.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "src/history.rs:182: code_is_no_dot_or_test_directory_nor_docs_and_a_model_check_covers_its_files"
+    ]
+  },
+  "added_lines": 60
+}

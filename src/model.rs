@@ -755,6 +755,26 @@ pub fn files<'a>(models: &'a [Model], name: &'a str) -> impl Iterator<Item = &'a
     model.flat_map(|m| m.covers.iter().map(|c| c.file.as_str()))
 }
 
+/// Whether `file` is a model's own, not the system's code: under the
+/// directory of a model's spec or config (its modules, configs, traces and
+/// scripts), or, where that is the repo's root, a module or config there.
+pub fn owns(models: &[Model], file: &str) -> bool {
+    let file = Path::new(file.trim_start_matches("./"));
+    let tla = matches!(
+        file.extension().and_then(|e| e.to_str()),
+        Some("tla" | "cfg")
+    );
+    models.iter().flat_map(|m| [&m.spec, &m.config]).any(|p| {
+        let dir = Path::new(p.trim_start_matches("./"))
+            .parent()
+            .unwrap_or(Path::new(""));
+        match dir.as_os_str().is_empty() {
+            true => tla && file.parent() == Some(dir),
+            false => file.starts_with(dir),
+        }
+    })
+}
+
 /// The `counterexample` tasks (a kept counterexample that still fails, not
 /// marked `not`) and the `stale-model` tasks (a model whose covered files
 /// changed since the commit its coverage record names); and notes on what
