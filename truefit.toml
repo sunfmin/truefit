@@ -6,38 +6,41 @@
 [contract]
 standins = ["tests/fake-*"]
 
-# truefit's own promises (truefit#24). Each is kept by a test in tests/ or
-# packaging/release-test.sh; truefit cannot see a test reach one.
+# truefit's own promises (truefit#24), each kept by the tests its check names:
+# cargo's, and the shell tests packaging/*-test.sh that gate.sh runs.
+
+[promises]
+tests = "cargo test --workspace -- --list && ls packaging/*-test.sh"
 
 [[promise]]
 name = "help-is-the-manual"
 says = "The manual is `truefit --help`, and it is the only copy."
 source = "README.md:11"
-check = ["test"] # tests/cli.rs help_is_the_manual: --help prints src/manual.md
+check = ["test help_is_the_manual"] # --help prints src/manual.md, whole
 
 [[promise]]
 name = "drives-only-declared-commands"
 says = "truefit drives a system only through commands the system declares in `truefit.toml`; it links no code of the systems it checks."
 source = "docs/adr/0001-truefit-holds-the-ties-between-tests-models-and-the-real-system.md:17"
-check = ["test"] # tests/cli.rs: contract, sim and model run only the samples' declared commands
+check = ["test the_sample_stand_ins_run_every_case_the_true_one_agrees_and_the_wrong_one_differs, a_real_program_missing_from_path_is_not_run, sim_finds_the_sample_bug_keeps_its_seed_and_reruns_it_step_for_step"]
 
 [[promise]]
 name = "not-run-never-passes"
 says = "A tie truefit cannot run (the real program needs an account, a login, a device) is reported as not run, with what it needs; never counted as passing."
 source = "docs/adr/0001-truefit-holds-the-ties-between-tests-models-and-the-real-system.md:23"
-check = ["test"] # tests/cli.rs a_real_program_*_is_not_run, a_fault_case_..._is_not_run_with_what_it_needs
+check = ["test a_real_program_missing_from_path_is_not_run, a_real_program_not_ready_is_not_run_and_needs_defaults_to_path, a_fault_case_the_real_program_cannot_produce_here_is_not_run_with_what_it_needs"]
 
 [[promise]]
 name = "registered-unexercised-fails"
 says = "Registered but never exercised fails."
 source = "docs/adr/0002-a-promise-registry-ties-each-promise-to-its-check-up-a-fixed-ladder.md:14"
-check = ["test"] # tests/cli.rs promises_are_checked_and_reached_unreached_unchecked_or_kept
+check = ["test promises_are_checked_and_reached_unreached_unchecked_or_kept, a_promise_kept_by_a_contract_whose_stand_in_declares_no_fault_is_unreached"]
 
 [[promise]]
 name = "reached-only-when-named"
 says = "A `sim` check is reached only when a step of the last `truefit sim` named the invariant in its `checked`, in a state it is about (the simulation says which; truefit cannot judge a state); a `model` check only when the model's config checks an invariant of that name."
 source = "docs/adr/0002-a-promise-registry-ties-each-promise-to-its-check-up-a-fixed-ladder.md:14"
-check = ["test"] # tests/cli.rs promises_are_checked_and_reached_unreached_unchecked_or_kept
+check = ["test promises_are_checked_and_reached_unreached_unchecked_or_kept"]
 
 [[promise]]
 name = "test-check-held-while-listed"
@@ -49,7 +52,7 @@ check = ["test"] # tests/cli.rs a_test_check_names_its_tests_and_truefit_finds_t
 name = "never-decides-from-prose"
 says = "truefit never decides from prose alone that a sentence is a promise."
 source = "docs/adr/0002-a-promise-registry-ties-each-promise-to-its-check-up-a-fixed-ladder.md:16"
-check = ["test"] # tests/cli.rs a_candidate_marked_a_promise_fails_until_registered_...: candidates stay unmarked until marked
+check = ["test a_candidate_marked_a_promise_fails_until_registered_and_readmes_are_read_by_default"]
 
 [[promise]]
 name = "only-the-tap-signs"
@@ -62,4 +65,4 @@ kept_forever = true
 name = "cut-needs-only-gh"
 says = "A cut needs only `gh` logged in as a user who may push truefit and dispatch the tap's workflow; no tap token on the host."
 source = "docs/adr/0003-releases-are-signed-and-notarized-by-the-taps-workflow.md:48"
-check = ["test"] # packaging/release-test.sh runs the cut with gh faked and no token set
+check = ["test release-test.sh"] # the cut with gh faked and an environment of PATH and HOME only

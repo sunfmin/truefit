@@ -131,10 +131,10 @@ fn config(name: &str, toml: &str) -> PathBuf {
 fn help_is_the_manual() {
     let out = truefit(&["--help"]);
     assert!(out.status.success());
-    assert!(
-        String::from_utf8(out.stdout)
-            .unwrap()
-            .starts_with("# `truefit`")
+    // The whole of src/manual.md, as it is: no other copy to drift from.
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        include_str!("../src/manual.md")
     );
 }
 
