@@ -1468,7 +1468,10 @@ fn a_counterexample_beyond_the_committed_config_is_kept_rerun_and_asked_for_unti
     );
     assert!(out["next"].as_str().unwrap().contains("--keep"), "{out:#}");
     assert!(!kept.exists());
-    let (code, out) = truefit_c1_in(&dir, &["model", "count", "--config", "Deep.cfg", "--keep"]);
+    let keep = [
+        "model", "count", "--config", "Deep.cfg", "--keep", "--limit", "60",
+    ];
+    let (code, out) = truefit_c1_in(&dir, &keep);
     assert_eq!(code, Some(1), "{out:#}");
     let file = out["model"]["kept"].as_str().unwrap().to_string();
     let record: Value = serde_json::from_slice(&std::fs::read(dir.join(&file)).unwrap()).unwrap();
@@ -1480,6 +1483,10 @@ fn a_counterexample_beyond_the_committed_config_is_kept_rerun_and_asked_for_unti
     );
     assert!(record["by"].as_str().unwrap().starts_with("truefit "));
     let hash = record["hash"].as_str().unwrap().to_string();
+    assert!(
+        hash.len() == 12 && hash.chars().all(|c| c.is_ascii_hexdigit()),
+        "{hash}"
+    );
     assert_eq!(file, format!(".truefit/counterexamples/count/{hash}.json"));
     // `truefit model` reruns it beside the committed config: it fails, and
     // the exit is still the committed config's.
@@ -1530,6 +1537,23 @@ fn a_counterexample_beyond_the_committed_config_is_kept_rerun_and_asked_for_unti
     assert_ne!(code, Some(2), "{out:#}");
     let (_, out) = truefit_in(&dir, &["next", "--all"]);
     assert_eq!(out["counts"], serde_json::json!({}), "{out:#}");
+    let (_, out) = truefit_c1_in(&dir, &["model"]);
+    assert_eq!(
+        out["models"][0]["counterexamples"][0]["mark"], "not",
+        "{out:#}"
+    );
+    assert!(
+        !out["next"]
+            .as_str()
+            .unwrap()
+            .contains("kept counterexample"),
+        "{out:#}"
+    );
+    let last = |dir: &Path| {
+        let r: Value = serde_json::from_slice(&std::fs::read(dir.join(&file)).unwrap()).unwrap();
+        r["last"].clone()
+    };
+    assert_eq!(last(&dir)["error"], "Invariant Small is violated.");
     std::fs::remove_file(dir.join(".truefit/promises.json")).unwrap();
     // Fixed in the design, it passes, and next asks for nothing.
     std::fs::write(dir.join("Count.tla"), spec("x < 3 /\\")).unwrap();
@@ -1539,8 +1563,36 @@ fn a_counterexample_beyond_the_committed_config_is_kept_rerun_and_asked_for_unti
         out["models"][0]["counterexamples"][0]["result"], "passes",
         "{out:#}"
     );
+    assert_eq!(last(&dir), serde_json::json!({"result": "passes"}));
+    assert!(
+        !out["next"]
+            .as_str()
+            .unwrap()
+            .contains("kept counterexample"),
+        "{out:#}"
+    );
     let (_, out) = truefit_in(&dir, &["next", "--all"]);
     assert_eq!(out["counts"], serde_json::json!({}), "{out:#}");
+    // A config TLC cannot finish within the limit says so.
+    std::fs::write(dir.join("Count.tla"), spec("")).unwrap();
+    std::fs::write(
+        dir.join("Far.cfg"),
+        cfg(100_000_000).replace("INVARIANT Small\n", ""),
+    )
+    .unwrap();
+    let (code, out) = truefit_c1_in(
+        &dir,
+        &["model", "count", "--config", "Far.cfg", "--limit", "1"],
+    );
+    assert_eq!(
+        (code, &out["model"]["result"]),
+        (Some(1), &"timed out".into()),
+        "{out:#}"
+    );
+    assert!(
+        out["next"].as_str().unwrap().contains("larger `--limit`"),
+        "{out:#}"
+    );
     let (code, out) = truefit_in(
         &dir,
         &["model", "count", "--config", "Deep.cfg", "--limit", "0"],
