@@ -557,7 +557,7 @@ fn differing(s: &Standin, (program, real): (&str, &str), run: Value) -> Value {
         "summary": format!("stand-in {} answers unlike `{}` in {}", s.name, real, cases.join(", ")),
         "files": [program, file],
         "evidence": {"standin": s.name, "real_run": run},
-        "steps": format!("For each case in the evidence, read which parts `differ` and both answers (`standin`, `real`). Fix the stand-in `{}` so it answers as `{}` does: the real program is right. Do not change the case, and add a normalise rule only for what differs from run to run (dates, paths, ids), never for what the system reads. Run the accept command; when every case agrees it removes {file}: commit .truefit/.", program, real),
+        "steps": format!("For each case in the evidence, read which parts `differ` and both answers (`standin`, `real`). Fix the stand-in `{}` so it answers as `{}` does: the real program is right. Do not change the case, and add a normalise rule only for what differs from run to run (dates, paths, ids), never for what the system reads. Run the accept command; when every case agrees it removes {file}: commit .truefit/. A difference from `{}` that no case shows (one you read in its code, its docs or a run) is written as a case, so the real run records it as differing until the stand-in or the system changes; never only in a comment.", program, real, real),
         "accept": format!("truefit contract --real {}", s.name),
     })
 }

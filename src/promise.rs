@@ -129,7 +129,9 @@ pub fn run(root: &Path, marks: &[&str], why: Option<&str>) -> Result<(Value, boo
     let config = config::load(root)?;
     let found = sentences(root, &config);
     if !marks.is_empty() {
-        let owed = crate::history::found(root, &config).0;
+        let mut owed = crate::history::found(root, &config).0;
+        let models = crate::model::names(&config.model);
+        owed.extend(crate::counterexample::found(root, &models));
         mark(root, &found, &owed, marks, why)?;
     }
     let promises: Vec<Value> = config
@@ -322,7 +324,7 @@ fn mark(
             }
             (_, Some(t), _, _) => faults.push(fault(
                 format!("`{hash}` is a {} task, marked only `not` with its `--why`", t["kind"].as_str().unwrap_or("")),
-                "do the task's steps (register the promise), or mark it `not` with `--why \"<reason>\"`",
+                "do the task's steps, or mark it `not` with `--why \"<reason>\"`",
             )),
             (None, None, _, _) => faults.push(fault(
                 format!("`{hash}` is no candidate's hash, nor a task's"),

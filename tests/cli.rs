@@ -1435,6 +1435,119 @@ fn a_model_holds_its_committed_traces_an_accept_allowed_and_a_reject_that_breaks
     assert!(why(&dir).contains("changed since its last `truefit model`"));
 }
 
+/// A counterexample found under a config beyond the committed one is kept
+/// with `--keep`, rerun by every `truefit model` (reported, never failing
+/// its exit), and asked for by `truefit next` until it passes or is marked.
+#[test]
+fn a_counterexample_beyond_the_committed_config_is_kept_rerun_and_asked_for_until_fixed_or_marked()
+{
+    let dir = config(
+        "counterexample",
+        "[[model]]\nname = \"count\"\nspec = \"Count.tla\"\nconfig = \"Count.cfg\"\nlimit = 60\ncommit = \"x\"\ncovers = [{ action = \"Next\", file = \"c\", function = \"f\" }]\n",
+    );
+    let spec = |guard: &str| {
+        format!(
+            "---- MODULE Count ----\nEXTENDS Naturals\nCONSTANT Max\nVARIABLE x\nInit == x = 0\nNext == x < Max /\\ {guard} x' = x + 1\nSmall == x <= 3\n====\n"
+        )
+    };
+    std::fs::write(dir.join("Count.tla"), spec("")).unwrap();
+    let cfg = |max: u32| {
+        format!(
+            "CONSTANT Max = {max}\nINIT Init\nNEXT Next\nINVARIANT Small\nCHECK_DEADLOCK FALSE\n"
+        )
+    };
+    std::fs::write(dir.join("Count.cfg"), cfg(3)).unwrap();
+    std::fs::write(dir.join("Deep.cfg"), cfg(6)).unwrap();
+    let kept = dir.join(".truefit/counterexamples/count");
+    // Under another config without `--keep`, it is reported and not kept.
+    let (code, out) = truefit_c1_in(&dir, &["model", "count", "--config", "Deep.cfg"]);
+    assert_eq!(
+        (code, &out["model"]["result"]),
+        (Some(1), &"fails".into()),
+        "{out:#}"
+    );
+    assert!(out["next"].as_str().unwrap().contains("--keep"), "{out:#}");
+    assert!(!kept.exists());
+    let (code, out) = truefit_c1_in(&dir, &["model", "count", "--config", "Deep.cfg", "--keep"]);
+    assert_eq!(code, Some(1), "{out:#}");
+    let file = out["model"]["kept"].as_str().unwrap().to_string();
+    let record: Value = serde_json::from_slice(&std::fs::read(dir.join(&file)).unwrap()).unwrap();
+    assert_eq!(record["invariant"], "Small");
+    assert_eq!(record["config"], cfg(6));
+    assert!(
+        record["behaviour"].as_array().unwrap().len() > 3,
+        "{record:#}"
+    );
+    assert!(record["by"].as_str().unwrap().starts_with("truefit "));
+    let hash = record["hash"].as_str().unwrap().to_string();
+    assert_eq!(file, format!(".truefit/counterexamples/count/{hash}.json"));
+    // `truefit model` reruns it beside the committed config: it fails, and
+    // the exit is still the committed config's.
+    let (code, out) = truefit_c1_in(&dir, &["model"]);
+    assert_eq!(code, Some(0), "{out:#}");
+    let rerun = &out["models"][0]["counterexamples"][0];
+    assert_eq!(
+        (&rerun["result"], &rerun["hash"]),
+        (&"fails".into(), &hash.as_str().into()),
+        "{out:#}"
+    );
+    assert!(
+        out["next"]
+            .as_str()
+            .unwrap()
+            .contains("kept counterexample"),
+        "{out:#}"
+    );
+    let (_, out) = truefit_in(&dir, &["next", "--all"]);
+    assert_eq!(
+        out["counts"],
+        serde_json::json!({"counterexample": 1}),
+        "{out:#}"
+    );
+    let task = &out["tasks"][0];
+    assert_eq!(task["accept"], "truefit model count");
+    assert_eq!(task["evidence"]["hash"], hash.as_str());
+    assert!(
+        task["steps"]
+            .as_str()
+            .unwrap()
+            .contains(&format!("--mark {hash} not"))
+    );
+    // A `not` mark, with the owner's decision, silences it.
+    let (code, out) = truefit_in(&dir, &["promise", "--mark", &hash, "not"]);
+    assert_eq!(code, Some(2), "{out:#}");
+    let (code, out) = truefit_in(
+        &dir,
+        &[
+            "promise",
+            "--mark",
+            &hash,
+            "not",
+            "--why",
+            "allowed: the owner decided so",
+        ],
+    );
+    assert_ne!(code, Some(2), "{out:#}");
+    let (_, out) = truefit_in(&dir, &["next", "--all"]);
+    assert_eq!(out["counts"], serde_json::json!({}), "{out:#}");
+    std::fs::remove_file(dir.join(".truefit/promises.json")).unwrap();
+    // Fixed in the design, it passes, and next asks for nothing.
+    std::fs::write(dir.join("Count.tla"), spec("x < 3 /\\")).unwrap();
+    let (code, out) = truefit_c1_in(&dir, &["model"]);
+    assert_eq!(code, Some(0), "{out:#}");
+    assert_eq!(
+        out["models"][0]["counterexamples"][0]["result"], "passes",
+        "{out:#}"
+    );
+    let (_, out) = truefit_in(&dir, &["next", "--all"]);
+    assert_eq!(out["counts"], serde_json::json!({}), "{out:#}");
+    let (code, out) = truefit_in(
+        &dir,
+        &["model", "count", "--config", "Deep.cfg", "--limit", "0"],
+    );
+    assert_eq!(code, Some(2), "{out:#}");
+}
+
 #[test]
 fn a_model_past_its_limit_is_timed_out() {
     let dir = config(
