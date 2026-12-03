@@ -266,16 +266,15 @@ fn check_standin(root: &Path, s: &Standin) -> Value {
            "real_run": read(root, &record_file(&s.name))})
 }
 
-/// The real run of `s` here, writing nothing: its report (`result` pass,
-/// fail or not run, and its cases) and the cases that differ; Err is the
-/// report of one not run at all. Past `deadline` (the instant and the
+/// The real run of `s` here, writing nothing; Err is the report of one not
+/// run at all. Past `deadline` (the instant and the
 /// `real_limit` it is) it is killed, not run.
 fn real_run(
     root: &Path,
     s: &Standin,
     limit: u64,
     deadline: Option<(Instant, u64)>,
-) -> Result<(Value, Vec<Value>), Value> {
+) -> Result<Run, Value> {
     let needs = if s.needs.is_empty() {
         format!("`{}` on PATH", s.real[0])
     } else {
@@ -293,6 +292,7 @@ fn real_run(
     let mut cases = Vec::new();
     let mut differing = Vec::new();
     let mut unrun = Vec::new();
+    let mut blocked = Vec::new();
     for c in &s.case {
         if let Err(why) = ready(root, &c.ready, limit) {
             let needs = if c.needs.is_empty() {
@@ -301,6 +301,7 @@ fn real_run(
                 c.needs.clone()
             };
             cases.push(json!({"case": c.name, "result": "not run", "why": why, "needs": needs}));
+            blocked.push(format!("case {} needs {needs}", c.name));
             unrun.push(needs);
             continue;
         }
@@ -329,7 +330,10 @@ fn real_run(
             }
             (a, b) => {
                 ok = false;
-                json!({"case": c.name, "result": "cannot run", "standin": a.err(), "real": b.err()})
+                let (a, b) = (a.err(), b.err());
+                let errs: Vec<&str> = a.iter().chain(&b).map(String::as_str).collect();
+                blocked.push(format!("case {} cannot run: {}", c.name, errs.join("; ")));
+                json!({"case": c.name, "result": "cannot run", "standin": a, "real": b})
             }
         };
         cases.push(case);
@@ -341,11 +345,27 @@ fn real_run(
         report["result"] = "not run".into();
         report["needs"] = unrun.join("; ").into();
     }
-    Ok((report, differing))
+    Ok(Run {
+        report,
+        differing,
+        blocked,
+    })
+}
+
+/// A real run that ran: its report (`result` pass, fail or not run, and its
+/// cases), the cases that differ, and why each case not run or failing to run.
+struct Run {
+    report: Value,
+    differing: Vec<Value>,
+    blocked: Vec<String>,
 }
 
 fn check_real(root: &Path, s: &Standin, limit: u64) -> Value {
-    let (mut report, differing) = match real_run(root, s, limit, None) {
+    let Run {
+        mut report,
+        differing,
+        ..
+    } = match real_run(root, s, limit, None) {
         Ok(run) => run,
         Err(not_run) => return not_run,
     };
@@ -480,7 +500,8 @@ pub fn tasks(root: &Path, config: &Config) -> (Vec<Value>, Vec<String>) {
             None
         });
         let fresh_days = config.contract.fresh_days;
-        let mut why = stale(root, s, installed.as_deref(), today, fresh_days);
+        let record = read(root, &record_file(&s.name));
+        let mut why = stale(&record, installed.as_deref(), today, fresh_days);
         // The last real run's differing cases, unless a real run here is newer.
         let mut differ = read(root, &differ_file(&s.name));
         if !why.is_empty() {
@@ -488,27 +509,25 @@ pub fn tasks(root: &Path, config: &Config) -> (Vec<Value>, Vec<String>) {
             let start = Instant::now();
             let deadline = (start + Duration::from_secs(limit), limit);
             match real_run(root, s, config.contract.fact_limit, Some(deadline)) {
-                Ok((report, _)) if report["result"] == "pass" => {
+                Ok(run) if run.report["result"] == "pass" => {
                     notes.push(format!(
                         "stand-in {} is stale ({}), but its real run here, by next, found every case agrees: {} cases, version {}, {} s; a stale-contract task waits for a real run that cannot run or differs",
                         s.name,
                         why.join("; "),
-                        report["cases"].as_array().map_or(0, Vec::len),
+                        s.case.len(),
                         installed.as_deref().unwrap_or("unknown"),
                         start.elapsed().as_secs()
                     ));
                     why.clear();
                     differ = Value::Null;
                 }
-                Ok((_, differing)) if !differing.is_empty() => {
-                    let run =
-                        json!({"date": date::today(), "version": installed, "cases": differing});
+                Ok(run) if !run.differing.is_empty() => {
                     why.clear();
-                    differ = run;
+                    differ = json!({"date": date::today(), "version": installed, "cases": run.differing});
                 }
-                Ok((report, _)) => why.push(format!(
+                Ok(run) => why.push(format!(
                     "its real run here could not run every case: {}",
-                    unrun(&report)
+                    run.blocked.join("; ")
                 )),
                 Err(report) => why.push(format!(
                     "its real run here is not run: {}",
@@ -517,7 +536,7 @@ pub fn tasks(root: &Path, config: &Config) -> (Vec<Value>, Vec<String>) {
             }
         }
         if !why.is_empty() {
-            tasks.push(stale_task(root, s, real, installed, fresh_days, why));
+            tasks.push(stale_task(s, real, record, installed, fresh_days, why));
         }
         tasks.extend(standin_without_faults(root, s, (&program, real)));
         if !differ.is_null() {
@@ -525,27 +544,6 @@ pub fn tasks(root: &Path, config: &Config) -> (Vec<Value>, Vec<String>) {
         }
     }
     (tasks, notes)
-}
-
-/// What kept a real run's cases from running: each case's `needs` or fault.
-fn unrun(report: &Value) -> String {
-    let cases = report["cases"].as_array().into_iter().flatten();
-    let why: Vec<String> = cases
-        .filter(|c| c["result"] != "agree")
-        .map(|c| match &c["needs"] {
-            Value::String(needs) => format!("case {} needs {needs}", c["case"]),
-            _ => format!(
-                "case {} cannot run: {}",
-                c["case"],
-                [&c["standin"], &c["real"]]
-                    .iter()
-                    .filter_map(|e| e.as_str())
-                    .collect::<Vec<_>>()
-                    .join("; ")
-            ),
-        })
-        .collect();
-    why.join("; ")
 }
 
 fn no_contract(path: &str, glob: &str) -> Value {
@@ -562,17 +560,10 @@ fn no_contract(path: &str, glob: &str) -> Value {
     })
 }
 
-/// Why `s`'s contract is stale, if it is: its last passing real run is
+/// Why a contract is stale, if it is: its last passing real run (`record`) is
 /// missing, older than `fresh_days`, or against another version than the one
 /// installed.
-fn stale(
-    root: &Path,
-    s: &Standin,
-    installed: Option<&str>,
-    today: u64,
-    fresh_days: u64,
-) -> Vec<String> {
-    let record = read(root, &record_file(&s.name));
+fn stale(record: &Value, installed: Option<&str>, today: u64, fresh_days: u64) -> Vec<String> {
     let mut why = Vec::new();
     if record.is_null() {
         why.push("no real run of it has passed".to_string());
@@ -597,15 +588,14 @@ fn stale(
 
 /// The `stale-contract` task of `s`, stale for `why`.
 fn stale_task(
-    root: &Path,
     s: &Standin,
     real: &str,
+    record: Value,
     installed: Option<String>,
     fresh_days: u64,
     why: Vec<String>,
 ) -> Value {
     let file = record_file(&s.name);
-    let record = read(root, &file);
     json!({
         "kind": "stale-contract",
         "summary": format!("stand-in {}: {}", s.name, why.join("; ")),

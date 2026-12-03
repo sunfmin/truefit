@@ -433,6 +433,9 @@ fn next_gives_each_kind_of_task_once_on_the_sample_with_its_evidence() {
     let lint = &differ["evidence"]["real_run"]["cases"][0];
     assert_eq!(lint["case"], "lint-bad");
     assert_eq!(lint["real"]["exit"], 1);
+    assert_ne!(lint["standin"], lint["real"]);
+    // next writes nothing in the repo: the worker commits a record when a task asks.
+    assert!(!dir.join(".truefit/plutil-wrong.differ.json").exists());
     assert_eq!(differ["accept"], "truefit contract --real plutil-wrong");
     for t in tasks {
         assert!(t["steps"].is_string() && t["summary"].is_string(), "{t:#}");
@@ -459,6 +462,13 @@ fn next_gives_each_kind_of_task_once_on_the_sample_with_its_evidence() {
         "{note}"
     );
     assert!(note.contains("every case agrees: 5 cases"), "{note}");
+    assert!(!note.contains("version unknown"), "{note}");
+    assert!(
+        std::fs::read_to_string(dir.join(".truefit/plutil.json"))
+            .unwrap()
+            .contains("0.0-other"),
+        "next rewrote the record"
+    );
 }
 
 #[test]
@@ -621,85 +631,16 @@ args = ["hi"]
 }
 
 #[test]
-fn next_runs_a_stale_contracts_real_run_and_gives_a_task_only_when_it_differs_or_cannot_run() {
-    let dir = config(
-        "next-runs",
-        r#"[[standin]]
-name = "agrees"
-run = ["/bin/echo"]
-real = ["echo"]
-version = ["/bin/echo", "2.0"]
-[[standin.case]]
-name = "c"
-args = ["hi"]
-[[standin]]
-name = "differs"
-run = ["/bin/echo", "x"]
-real = ["echo"]
-[[standin.case]]
-name = "c"
-args = ["hi"]
-[[standin]]
-name = "missing"
-run = ["/bin/echo"]
-real = ["truefit-no-such-program"]
-[[standin.case]]
-name = "c"
-"#,
-    );
-    // It passed today against 1.0; 2.0 is installed now.
-    let today = Command::new("date")
-        .args(["-u", "+%F"])
-        .output()
-        .unwrap()
-        .stdout;
-    let record = format!(
-        r#"{{"date": "{}", "version": "1.0"}}"#,
-        String::from_utf8(today).unwrap().trim()
-    );
-    std::fs::create_dir_all(dir.join(".truefit")).unwrap();
-    std::fs::write(dir.join(".truefit/agrees.json"), &record).unwrap();
+fn next_gives_a_stale_contract_whose_real_program_is_missing() {
+    let dir = sample("missing", "next-missing");
     let (code, out) = truefit_in(&dir, &["next", "--all"]);
     assert_eq!(code, Some(0), "{out:#}");
-    let tasks = out["tasks"].as_array().unwrap();
-    let of = |k: &str| -> Vec<&Value> { tasks.iter().filter(|t| t["kind"] == k).collect() };
-    let stale = of("stale-contract");
-    assert_eq!(stale.len(), 1, "{out:#}");
-    assert_eq!(stale[0]["evidence"]["standin"], "missing");
-    let why = stale[0]["summary"].as_str().unwrap();
+    assert_eq!(out["counts"]["stale-contract"], 1, "{out:#}");
+    let why = out["tasks"][0]["summary"].as_str().unwrap();
     assert!(
         why.contains("`truefit-no-such-program` is not found here"),
         "{why}"
     );
-    let differ = of("differing-case");
-    assert_eq!(differ.len(), 1, "{out:#}");
-    let case = &differ[0]["evidence"]["real_run"]["cases"][0];
-    assert_eq!(case["case"], "c");
-    assert_eq!(case["standin"]["stdout"], "x hi\n");
-    assert_eq!(case["real"]["stdout"], "hi\n");
-    let note = out["notes"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|n| n.as_str())
-        .find(|n| n.starts_with("stand-in agrees"))
-        .unwrap_or_else(|| panic!("no note of agrees: {out:#}"));
-    assert!(
-        note.contains("every case agrees") && note.contains("version 2.0"),
-        "{note}"
-    );
-    assert!(note.contains(" s"), "{note}");
-    // next writes nothing in the repo: the worker commits a record when a task asks.
-    assert_eq!(
-        std::fs::read_to_string(dir.join(".truefit/agrees.json")).unwrap(),
-        record
-    );
-    let mut written: Vec<_> = std::fs::read_dir(dir.join(".truefit"))
-        .unwrap()
-        .map(|e| e.unwrap().file_name())
-        .collect();
-    written.sort();
-    assert_eq!(written, ["agrees.json"]);
 }
 
 #[test]
