@@ -131,6 +131,7 @@ mod tests {
         assert_eq!(spans(rust, "D::next"), vec![(3, 7), (10, 10), (12, 12)]);
         let python = "def f(x):\n    y = {1: 2}\n\n    return y\n\ndef g():\n    pass\n";
         assert_eq!(spans(python, "f"), vec![(1, 4)]);
+        assert_eq!(spans(python, "g"), vec![(6, 7)]);
         assert_eq!(spans(python, "h"), vec![]);
         let made = "command!(Enqueue, |s| {\n    s.go()\n});\nfn other() {}\n";
         assert_eq!(spans(made, "Enqueue"), vec![(1, 3)]);
