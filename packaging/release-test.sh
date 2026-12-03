@@ -56,7 +56,9 @@ git remote add origin "$t/origin.git"
 head=$(git rev-parse HEAD)
 
 run_cut() {
-    PATH="$t/bin:$PATH" FAKE_GH="$t/gh" FAKE_ORIGIN="$t/origin.git" RELEASE_POLL=0 \
+    # Nothing of the host's environment but PATH and HOME: a cut needs only
+    # gh (faked here), never a tap token.
+    env -i PATH="$t/bin:$PATH" HOME="$HOME" FAKE_GH="$t/gh" FAKE_ORIGIN="$t/origin.git" RELEASE_POLL=0 \
         RELEASE_WAIT_LIMIT="${LIMIT:-20}" RUN_ENDS="$1" \
         packaging/release.sh cut v1.2.3 >"$t/out" 2>&1
 }
