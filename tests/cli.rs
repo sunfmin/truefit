@@ -644,6 +644,36 @@ fn next_gives_a_stale_contract_whose_real_program_is_missing() {
 }
 
 #[test]
+fn next_gives_a_stale_contract_whose_real_run_cannot_run_a_case_here() {
+    let dir = config(
+        "next-unready",
+        r#"[[standin]]
+name = "e"
+run = ["/bin/echo"]
+real = ["echo"]
+[[standin.case]]
+name = "ok"
+args = ["hi"]
+[[standin.case]]
+name = "offline"
+ready = ["false"]
+needs = "a network that drops"
+"#,
+    );
+    let (code, out) = truefit_in(&dir, &["next", "--all"]);
+    assert_eq!(code, Some(0), "{out:#}");
+    assert_eq!(out["counts"].get("differing-case"), None, "{out:#}");
+    let stale = (out["tasks"].as_array().unwrap().iter())
+        .find(|t| t["kind"] == "stale-contract")
+        .unwrap_or_else(|| panic!("{out:#}"));
+    let why = stale["summary"].as_str().unwrap();
+    assert!(
+        why.contains("could not run every case: case offline needs a network that drops"),
+        "{why}"
+    );
+}
+
+#[test]
 fn a_real_run_in_next_past_real_limit_is_killed_and_the_contract_stays_stale() {
     let dir = config("real-limit", "");
     let pid = dir.join("hang.pid");
