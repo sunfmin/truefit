@@ -61,7 +61,8 @@ impl Default for Sources {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Promise {
-    pub name: String,
+    /// Its span dates its registration: its line's last change.
+    pub name: toml::Spanned<String>,
     says: String,
     source: String,
     #[serde(default)]
@@ -79,25 +80,6 @@ pub struct Promise {
     pub why_forever: bool,
     #[serde(default)]
     concurrent: bool,
-}
-
-/// A `[[promise]]` and the bytes of truefit.toml it stands in, which date
-/// its registration.
-#[derive(Deserialize)]
-#[serde(transparent)]
-pub struct Registered(toml::Spanned<Promise>);
-
-impl std::ops::Deref for Registered {
-    type Target = Promise;
-    fn deref(&self) -> &Promise {
-        self.0.get_ref()
-    }
-}
-
-impl Registered {
-    pub fn span(&self) -> std::ops::Range<usize> {
-        self.0.span()
-    }
 }
 
 impl Promise {
@@ -127,8 +109,8 @@ impl Promise {
 pub fn faults(config: &Config) -> Vec<Value> {
     let mut faults = Vec::new();
     for (i, p) in config.promise.iter().enumerate() {
-        let n = &p.name;
-        if config.promise[..i].iter().any(|q| &q.name == n) {
+        let n = p.name.get_ref();
+        if config.promise[..i].iter().any(|q| q.name.get_ref() == n) {
             faults.push(fault(
                 format!("promise `{n}` is declared twice"),
                 "give each [[promise]] its own name: its invariant's",
@@ -192,17 +174,8 @@ pub fn run(root: &Path, marks: &[&str], why: Option<&str>) -> Result<(Value, boo
         next.push("mark each `unmarked` candidate: `truefit promise --mark <hash> promise|not`; register each marked promise as a [[promise]]");
     }
     let ok = next.is_empty();
-    if promises
-        .iter()
-        .any(|p| p["status"] == "kept" && p["warning"].is_string())
-    {
-        next.push("give each `kept` promise with no end (`warning`) the end its reason names, before its grace runs out, as its `warning` and `suggest` say");
-    }
-    if promises
-        .iter()
-        .any(|p| p["status"] != "kept" && p["warning"].is_string())
-    {
-        next.push("give each concurrent promise's `why` with no end (`warning`) its `why_until` or `why_forever`, before its grace runs out");
+    if promises.iter().any(|p| p["warning"].is_string()) {
+        next.push("give each promise with a `warning` its end before its grace runs out: a `kept` the end its reason names (`suggest`), a concurrent promise's `why` its `why_until` or `why_forever`");
     }
     if failing("unnamed") > 0 {
         next.push("name the test that keeps each `unnamed` promise in its check, `test <name>`, as `[promises] tests` lists it (`truefit next`: `name-tests`)");
@@ -243,7 +216,7 @@ fn listing(root: &Path, config: &Config) -> Result<Option<String>, Vec<Value>> {
 fn status<'p>(
     root: &Path,
     config: &Config,
-    p: &'p Registered,
+    p: &'p Promise,
     listed: Option<&str>,
 ) -> (Value, Vec<(&'p str, String)>) {
     let checks = p.checks();
@@ -269,8 +242,8 @@ fn status<'p>(
         let unreached: Vec<String> = checks
             .iter()
             .filter_map(|&(rung, arg)| match rung {
-                "sim" => crate::sim::unreached(root, &p.name, config.contract.fresh_days),
-                "model" => crate::model::unreached(root, &config.model, arg, &p.name),
+                "sim" => crate::sim::unreached(root, p.name.get_ref(), config.contract.fresh_days),
+                "model" => crate::model::unreached(root, &config.model, arg, p.name.get_ref()),
                 // A failure the promise is about cannot be reached through a stand-in that only succeeds.
                 "contract" => config
                     .standin
@@ -288,7 +261,10 @@ fn status<'p>(
             .iter()
             .filter(|(rung, _)| *rung == "model")
             .filter_map(|&(_, m)| {
-                Some((m, crate::model::unbacked(root, &config.model, m, &p.name)?))
+                Some((
+                    m,
+                    crate::model::unbacked(root, &config.model, m, p.name.get_ref())?,
+                ))
             })
             .collect();
         match (unreached.is_empty(), unbacked.is_empty()) {
@@ -430,7 +406,7 @@ fn model_owed(config: &Config) -> Option<Value> {
         .promise
         .iter()
         .filter(|p| p.kept.is_none() && !p.check.is_empty() && !p.why_forever && p.cheaper())
-        .map(|p| p.name.as_str())
+        .map(|p| p.name.get_ref().as_str())
         .collect();
     if !config.model.is_empty() || names.is_empty() {
         return None;
@@ -486,19 +462,19 @@ pub fn tasks(root: &Path, config: &Config) -> Result<Vec<Value>, Vec<Value>> {
         let steps = if kind == "unchecked-promise" {
             format!(
                 "Give promise `{}` its checks in {CONFIG}, from the cheapest rung that keeps it: `test`, `contract <stand-in>`, `sim`, `model <model>`. One about what runs at once or in an order the system does not choose (`truefit --help`, what to model) needs `sim` and `model`: write the simulation's check and the model's invariant by its name; a cheaper check needs its reason in `why`, with its end (`why_until`, or `why_forever` where no order can break it): that no sim or model exists yet is no reason. One no check can keep yet is `kept = \"<why>\"` with the end its reason names (`kept_until`, `kept_while_absent`, `kept_until_issue`), or `kept_forever = true` when no check can ever exist. One whose `kept` ended (its `why` says how) needs its check now; give it a new end only when its reason still holds. One whose `test <name>` the suite does not list (`why`) needs that test, or its check the name the test has now; declare `[promises] tests` where none lists the suite.",
-                p.name
+                p.name.get_ref()
             )
         } else {
             format!(
                 "Make each check `why` names reach promise `{}`: the simulation checks it by that name in a step's `checked` (in a state it is about; run `truefit sim`), the model's config checks an invariant of that name. Then run the accept command.",
-                p.name
+                p.name.get_ref()
             )
         };
         tasks.push(json!({
             "kind": kind,
             "summary": match kind {
-                "unchecked-promise" => format!("give {} its check: {}", p.name, s["why"].as_str().unwrap_or("")),
-                _ => format!("promise {}: {}", p.name, s["why"].as_str().unwrap_or("")),
+                "unchecked-promise" => format!("give {} its check: {}", p.name.get_ref(), s["why"].as_str().unwrap_or("")),
+                _ => format!("promise {}: {}", p.name.get_ref(), s["why"].as_str().unwrap_or("")),
             },
             "files": [CONFIG, p.source.split(':').next().unwrap_or("")],
             "evidence": s,

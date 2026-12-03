@@ -11,7 +11,7 @@ use crate::config::CONFIG;
 use crate::date;
 use crate::fault;
 use crate::host;
-use crate::promise::{Promise, Registered};
+use crate::promise::Promise;
 use serde_json::Value;
 use std::path::Path;
 
@@ -22,7 +22,7 @@ const ENDS: &str = "kept_until = \"<YYYY-MM-DD>\", kept_while_absent = [\"<a pat
 
 /// What is wrong in a promise's `kept` and its end.
 pub fn faults(p: &Promise) -> Vec<Value> {
-    let n = &p.name;
+    let n = p.name.get_ref();
     let mut faults = Vec::new();
     let has_end = has_end(p);
     match &p.kept {
@@ -122,7 +122,7 @@ pub fn judge(root: &Path, p: &Promise, reason: &str, report: &mut Value) -> (&'s
 
 /// What is wrong in a concurrent promise's `why` and its end.
 pub fn why_faults(p: &Promise) -> Vec<Value> {
-    let n = &p.name;
+    let n = p.name.get_ref();
     let why = p.why.as_deref().unwrap_or("").trim();
     let mut faults = Vec::new();
     if why.is_empty() && (p.why_until.is_some() || p.why_forever) {
@@ -153,7 +153,7 @@ pub fn why_faults(p: &Promise) -> Vec<Value> {
 /// is `unchecked`, or None while its `why` holds: forever, until its
 /// `why_until`, or within `grace` days of its registration (its `name`
 /// line's last change, as git blame says), writing a `warning` then.
-pub fn why_ended(root: &Path, p: &Registered, grace: u64, report: &mut Value) -> Option<String> {
+pub fn why_ended(root: &Path, p: &Promise, grace: u64, report: &mut Value) -> Option<String> {
     let needs = "it is about what runs at once or in an order the system does not choose: it needs both `sim` and `model`";
     let Some(why) = p.why.as_deref().filter(|w| !w.trim().is_empty()) else {
         return Some(format!("{needs}, or a `why` for a cheaper check"));
@@ -169,7 +169,7 @@ pub fn why_ended(root: &Path, p: &Registered, grace: u64, report: &mut Value) ->
         ));
     }
     let today = date::days(&date::today()).unwrap_or(0);
-    let registered = name_line(root, p.span()).and_then(|span| changed(root, span));
+    let registered = changed(root, p.name.span());
     let ends = "`why_until = \"<YYYY-MM-DD | checkout#n>\"` the day or issue a model or sim will exist by, or `why_forever = true` with a `why` that says why no order can break it (one step at a time under a lock, a single thread)";
     match registered
         .map(|day| day + grace)
@@ -213,21 +213,6 @@ fn passed(root: &Path, end: &str, report: &mut Value) -> Option<String> {
             None
         }
     }
-}
-
-/// The bytes of a `[[promise]]`'s `name` line, within its table's `span`.
-fn name_line(root: &Path, span: std::ops::Range<usize>) -> Option<std::ops::Range<usize>> {
-    let text = std::fs::read_to_string(root.join(CONFIG)).ok()?;
-    let mut at = span.start;
-    text.get(span)?.split_inclusive('\n').find_map(|line| {
-        let start = at;
-        at += line.len();
-        let value = line.trim_start().strip_prefix("name")?;
-        value
-            .trim_start()
-            .starts_with('=')
-            .then(|| start..start + line.trim_end().len())
-    })
 }
 
 /// Whether a promise names an end of its `kept`.
