@@ -1,0 +1,10 @@
+{
+  "tree": "9eec8d85c223ade3e87db8b3289970872b7bf366+d1fba762150c532c",
+  "lines": 251,
+  "serves": "truefit#93",
+  "considered": "sim.rs's kept seeds (their record shape is sim's alone, so not shared); model::check, split into check_with so the committed and kept configs share TLC's verdict; history's not-mark lookup, reused by extending promise's owed tasks",
+  "reviewer": "codex:01a23a5c-66df-7950-9a42-c9299b35a130:default",
+  "author": "claude-code:e108221c-4a44-57fe-90d7-4cbed1876741:opus",
+  "cut": "In src/model.rs, reuse bounds with only the limit overridden in check_with and drop its original-spec argument. In src/counterexample.rs, let Kept retain the JSON record it already reads so found and rerun can reuse it. In src/model.rs, src/promise.rs, and src/counterexample.rs, pass the configured model slice to the counterexample scan and borrow each name, deleting model::names and the cloned name lists.",
+  "answer": "made all three: check_with takes bounds(root, m) with the limit overridden and no second spec path; Kept holds its record, read once, which rerun and found use; counterexample::found and tasks take &[Model], and model::names is deleted"
+}

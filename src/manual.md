@@ -120,7 +120,11 @@ each file it reads back, its errors as well as its successes. Read the
 system's code where it calls the program, not the stand-in: a case for each
 call site and each answer it tells apart. Compare the parts it reads, and no
 more. A behaviour the system relies on that no case holds is untested
-against reality; when one breaks in production, add the case first.
+against reality; when one breaks in production, add the case first. A
+difference from the real program that you find and no case shows (read in
+its code, its docs or a run) is written as a case, never only in a comment:
+the real run records it as differing (`differing-case`) until the stand-in
+or the system changes.
 
 Faults are found the same way: at each call site, read the error path. A
 stand-in that can only succeed makes a test of every failure impossible to
@@ -260,8 +264,25 @@ of them.
   with no verdict (`exit`, as a model's). The trace
   check asks only whether the model allows the run; the model's properties
   are `truefit model`'s.
+- `truefit model <name> --config <cfg> [--keep] [--limit <seconds>]`:
+  checks the model under another TLC config (deeper bounds, other
+  constants; relative to truefit.toml), within `--limit` (its own `limit`
+  when none). The report is the model's, with the `config`. With `--keep`,
+  a behaviour TLC finds breaking an invariant is a **kept counterexample**:
+  written to `.truefit/counterexamples/<name>/<hash>.json` (`kept`), with
+  the config's text, the `invariant`, the `behaviour`, the `limit`, the
+  date `found` and the truefit (`by`) that found it, its `hash` that of the
+  config's text and the invariant. Commit it. Every `truefit model` reruns
+  each kept counterexample beside the committed config, within its kept
+  limit, and reports each in its model's `counterexamples` (`hash`,
+  `invariant`, `result`: `fails`, with TLC's `error`, or `passes`, `timed
+  out`, `broken`; `mark` and `why` when marked `not`), recording its
+  `last` result in its file. A kept one that fails does not fail the exit:
+  the committed config's verdict stays the gate's, and `truefit next` asks
+  for it (`counterexample`) until it passes or is marked `not`.
 
-It exits 0 when every model passes (or the trace is allowed), 1 when not.
+It exits 0 when every model passes (or the trace is allowed, or the other
+config passes), 1 when not; a kept counterexample's result is not counted.
 
 TLC is the one release truefit pins, its `tla2tools.jar` checked against
 the pinned SHA-256 (each report's `tlc` names both, and the jar). truefit
@@ -338,6 +359,11 @@ needs both `sim` and `model`.
   `limit` needs smaller bounds, not a larger limit.
 - The faults the real world brings (a crash between two steps, a message
   lost, a timeout) as actions of their own.
+- A counterexample found beyond the committed config (a deeper `Depth`,
+  more workers, a config of your own) is kept: `truefit model <name>
+  --config <cfg> --keep`, and commit it. Never only written in a comment:
+  a comment outlives no task, and the gate, at the committed bounds, never
+  sees it.
 
 ### How to write its properties
 
@@ -433,8 +459,8 @@ one", "within N seconds"); one no check keeps can break unseen.
 - `truefit promise --mark <hash> <promise|not> [<hash> <mark>]...
   [--why <reason>]`: marks candidates, kept in `.truefit/promises.json` by
   the sentence's hash, so one marked is not asked again; a sentence that
-  changes has a new hash and is asked again. Commit it. A `fixed-often` or
-  `failing-seed-promise` task of `truefit next` is marked by its evidence's
+  changes has a new hash and is asked again. Commit it. A `fixed-often`,
+  `failing-seed-promise` or `counterexample` task of `truefit next` is marked by its evidence's
   `hash`, only `not`, and with its `--why`; a `fixed-often` one is asked
   again when a new fix changes its file.
 
@@ -598,6 +624,12 @@ compares models' coverage with git, never running TLC.
   `commit` its coverage record names, or whose `commit` this repo's history
   lacks: bring the model in line with the code, check it, and move `commit`
   forward. Outside a git repo it is not looked for, and `notes` says so.
+- `counterexample`: a kept counterexample that failed when `truefit model`
+  last ran it (`evidence`: its `hash`, `invariant`, `config` and
+  `behaviour`): fix the code or the design so the model passes under that
+  config too; or, when the owner decides the behaviour is allowed, mark it
+  `truefit promise --mark <hash> not --why "<the decision, with its
+  issue>"`. Its accept: `truefit model <name>` reporting it `passes`.
 
 `testdata/history/` is a worked example of `fixed-often`: `./history` makes
 it a git repo with two fixes of `ledger.awk`, one its subject calls a fix,
