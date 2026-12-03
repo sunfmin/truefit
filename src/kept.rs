@@ -179,15 +179,22 @@ pub fn why_ended(root: &Path, p: &Registered, grace: u64, report: &mut Value) ->
             report["warning"] = format!("a `why` with no end: from {} ({grace} days after its registration) it is reported unchecked: give it {ends}; that no sim or model exists yet is no reason", date::civil(last + 1)).into();
             None
         }
-        None => Some(match registered {
-            None => format!(
-                "{needs}; its `why` has no end, and no git history dates its registration in {CONFIG}, so no grace can be counted: give it {ends}; it was: {why}"
-            ),
-            Some(day) => format!(
-                "{needs}; its `why` has no end, and it was registered on {}, over {grace} days ago: give it {ends}; that no sim or model exists yet is no reason; it was: {why}",
-                date::civil(day)
-            ),
-        }),
+        None => {
+            let since = registered.map_or(
+                format!(
+                    "no git history dates its registration in {CONFIG}, so no grace can be counted"
+                ),
+                |day| {
+                    format!(
+                        "it was registered on {}, over {grace} days ago",
+                        date::civil(day)
+                    )
+                },
+            );
+            Some(format!(
+                "{needs}; its `why` has no end, and {since}: give it {ends}; that no sim or model exists yet is no reason; it was: {why}"
+            ))
+        }
     }
 }
 
