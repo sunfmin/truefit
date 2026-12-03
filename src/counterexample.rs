@@ -6,6 +6,7 @@
 
 use crate::date;
 use crate::host;
+use crate::model::Model;
 use crate::promise::MARKS;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -13,12 +14,22 @@ use std::path::Path;
 /// Where each model's kept counterexamples are: committed.
 pub const DIR: &str = ".truefit/counterexamples";
 
-/// One kept counterexample, as a rerun needs it.
+/// One kept counterexample: its hash, its file and its record.
 pub struct Kept {
     pub hash: String,
     pub file: String,
-    pub config: String,
-    pub limit: u64,
+    record: Value,
+}
+
+impl Kept {
+    /// The config's text it was kept under, and the limit.
+    pub fn config(&self) -> (&str, u64) {
+        let r = &self.record;
+        (
+            r["config"].as_str().unwrap_or_default(),
+            r["limit"].as_u64().unwrap_or(0),
+        )
+    }
 }
 
 /// The hash a kept counterexample is named and marked by: of its config's
@@ -78,16 +89,12 @@ pub fn kept(root: &Path, model: &str) -> Vec<Kept> {
     names
         .into_iter()
         .filter_map(|n| n.strip_suffix(".json").map(String::from))
-        .filter_map(|hash| {
+        .map(|hash| {
             let file = file(model, &hash);
-            let r = host::read(root, &file);
-            Some(Kept {
-                config: r["config"].as_str()?.to_string(),
-                limit: r["limit"].as_u64()?,
-                hash,
-                file,
-            })
+            let record = host::read(root, &file);
+            Kept { hash, file, record }
         })
+        .filter(|k| k.record["config"].is_string() && k.record["limit"].is_u64())
         .collect()
 }
 
@@ -95,7 +102,7 @@ pub fn kept(root: &Path, model: &str) -> Vec<Kept> {
 /// `fails` (with TLC's `error`), `passes`, `timed out` or `broken`; with its
 /// `not` mark and why, when marked.
 pub fn rerun(root: &Path, k: &Kept, r: &Value) -> Result<Value, Vec<Value>> {
-    let mut record = host::read(root, &k.file);
+    let mut record = k.record.clone();
     let mut last = json!({"result": r["result"]});
     if r["result"] == "fails" {
         last["error"] = r["error"].clone();
@@ -124,11 +131,11 @@ pub fn rerun(root: &Path, k: &Kept, r: &Value) -> Result<Value, Vec<Value>> {
 
 /// A `counterexample` task for each kept counterexample of `models` that
 /// failed when last run, marked or not, each with its `hash`.
-pub fn found(root: &Path, models: &[String]) -> Vec<Value> {
+pub fn found(root: &Path, models: &[Model]) -> Vec<Value> {
     let mut tasks = Vec::new();
-    for m in models {
+    for m in models.iter().map(|m| &m.name) {
         for k in kept(root, m) {
-            let r = host::read(root, &k.file);
+            let r = &k.record;
             if r["last"]["result"] != "fails" {
                 continue;
             }
@@ -147,7 +154,7 @@ pub fn found(root: &Path, models: &[String]) -> Vec<Value> {
 }
 
 /// The tasks of `found` that no `not` mark answers.
-pub fn tasks(root: &Path, models: &[String]) -> Vec<Value> {
+pub fn tasks(root: &Path, models: &[Model]) -> Vec<Value> {
     let marks = host::read(root, MARKS);
     let mut tasks = found(root, models);
     tasks.retain(|t| marks[t["evidence"]["hash"].as_str().unwrap_or("")]["mark"] != "not");

@@ -130,8 +130,7 @@ pub fn run(root: &Path, marks: &[&str], why: Option<&str>) -> Result<(Value, boo
     let found = sentences(root, &config);
     if !marks.is_empty() {
         let mut owed = crate::history::found(root, &config).0;
-        let models = crate::model::names(&config.model);
-        owed.extend(crate::counterexample::found(root, &models));
+        owed.extend(crate::counterexample::found(root, &config.model));
         mark(root, &found, &owed, marks, why)?;
     }
     let promises: Vec<Value> = config

@@ -308,7 +308,7 @@ fn check_backed(root: &Path, m: &Model, jar: &Path) -> Result<Value, Vec<Value>>
         (format!("trace {f}"), job)
     }));
     jobs.extend(kept.iter().map(|k| {
-        let job: Job<'_> = Box::new(move || check_config(root, m, jar, &k.config, k.limit));
+        let job: Job<'_> = Box::new(move || check_config(root, m, jar, k.config().0, k.config().1));
         (format!("counterexample {}", k.file), job)
     }));
     // One answer per job, in its place: TLC's, each accept trace's, each
@@ -512,7 +512,7 @@ pub fn unbacked(root: &Path, models: &[Model], model: &str, promise: &str) -> Op
 
 fn check(root: &Path, m: &Model, jar: &Path) -> Result<Value, Vec<Value>> {
     let (spec, cfg) = paths(root, m)?;
-    check_with(m, jar, &spec, &spec, &cfg, tlc::workdir()?, m.limit)
+    check_with(root, m, jar, &spec, &cfg, tlc::workdir()?, m.limit)
 }
 
 /// `m` checked under a config's `text` (not its committed one) within `limit`.
@@ -538,26 +538,25 @@ fn check_config(
             "free the temporary directory",
         )]
     })?;
-    check_with(m, jar, &spec, &copy, &cfg, work, limit)
+    check_with(root, m, jar, &copy, &cfg, work, limit)
 }
 
-/// TLC's check of `m`'s `spec` (read from `copy`, its modules beside
-/// `spec`) under `cfg`, in `work`, within `limit`.
+/// TLC's check of `spec` (`m`'s, or a copy) under `cfg`, in `work`, within
+/// `limit`; the modules it extends are read beside `m`'s spec.
 fn check_with(
+    root: &Path,
     m: &Model,
     jar: &Path,
     spec: &Path,
-    copy: &Path,
     cfg: &Path,
     work: PathBuf,
     limit: u64,
 ) -> Result<Value, Vec<Value>> {
     let bounds = tlc::Bounds {
-        library: spec.parent().unwrap_or(spec).to_path_buf(),
         limit,
-        heap: m.heap,
+        ..bounds(root, m)
     };
-    let t = tlc::run(jar, &bounds, work, cfg, copy)?;
+    let t = tlc::run(jar, &bounds, work, cfg, spec)?;
     let mut r = json!({"name": m.name, "spec": m.spec, "seconds": t.seconds, "limit": limit});
     let read = t.read;
     if t.exit.is_none() {
@@ -756,18 +755,13 @@ pub fn files<'a>(models: &'a [Model], name: &'a str) -> impl Iterator<Item = &'a
     model.flat_map(|m| m.covers.iter().map(|c| c.file.as_str()))
 }
 
-/// The names of `models`.
-pub fn names(models: &[Model]) -> Vec<String> {
-    models.iter().map(|m| m.name.clone()).collect()
-}
-
 /// The `counterexample` tasks (a kept counterexample that still fails, not
 /// marked `not`) and the `stale-model` tasks (a model whose covered files
 /// changed since the commit its coverage record names); and notes on what
 /// was not compared.
 pub fn tasks(root: &Path, models: &[Model]) -> (Vec<Value>, Vec<String>) {
     let git = |args: &[&str]| host::git(root, args);
-    let mut tasks = counterexample::tasks(root, &names(models));
+    let mut tasks = counterexample::tasks(root, models);
     if models.is_empty() {
         return (tasks, vec![]);
     }
