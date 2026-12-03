@@ -125,6 +125,12 @@ struct Answer {
 pub fn run(root: &Path, real: Option<Option<&str>>) -> Result<(Value, bool), Vec<Value>> {
     let config = load(root)?;
     let (standins, limit) = (config.standin, config.contract.fact_limit);
+    if standins.is_empty() && !matches!(real, Some(Some(_))) {
+        return Ok((
+            json!({"standins": [], "checked": 0, "next": nothing_declared(&config.contract)}),
+            true,
+        ));
+    }
     let chosen: Vec<&Standin> = match real {
         Some(Some(name)) => match standins.iter().find(|s| s.name == name) {
             Some(s) => vec![s],
@@ -171,9 +177,23 @@ pub fn run(root: &Path, real: Option<Option<&str>>) -> Result<(Value, bool), Vec
         });
     }
     Ok((
-        json!({"standins": reports, "next": next.join("; ")}),
+        json!({"standins": reports, "checked": reports.len(), "next": next.join("; ")}),
         passed,
     ))
+}
+
+/// `next` when no stand-in is declared: it passes, so a gate keeps the step
+/// for the first one, but says it checked nothing.
+fn nothing_declared(settings: &Settings) -> String {
+    let mut next = format!(
+        "no stand-in is declared in {CONFIG}, so this checks nothing; a system that drives another program (a CLI, a store, a network service) declares each as a [[standin]], and where they live as [contract] standins (`truefit --help`, \"truefit contract\")"
+    );
+    if settings.standins.is_none() {
+        next.push_str(
+            "; with no [contract] standins, stand-ins without a contract are not looked for",
+        );
+    }
+    next
 }
 
 /// What is wrong in the declared stand-ins: each fault with its fix.
