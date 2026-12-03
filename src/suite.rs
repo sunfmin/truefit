@@ -21,13 +21,9 @@ pub fn list(root: &Path, command: &str, limit: u64) -> Result<Vec<String>, Vec<V
             .lines()
             .map(String::from)
             .collect()),
-        Ok(Some(_)) => Err(vec![fault(
+        Ok(_) => Err(vec![fault(
             format!("`[promises] tests` `{command}` did not succeed"),
             fix,
-        )]),
-        Ok(None) => Err(vec![fault(
-            "`sh` is not on PATH",
-            "run truefit where `sh` is",
         )]),
         Err(e) => Err(vec![fault(format!("`[promises] tests`: {e}"), fix)]),
     }

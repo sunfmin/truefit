@@ -224,8 +224,7 @@ fn status<'p>(
     } else if let Some(why) = checks
         .iter()
         .filter(|&&(rung, arg)| rung == "test" && !arg.is_empty())
-        .filter_map(|&(_, arg)| crate::suite::unlisted(listed, arg))
-        .reduce(|a, b| format!("{a}; {b}"))
+        .find_map(|&(_, arg)| crate::suite::unlisted(listed, arg))
     {
         ("unchecked", why)
     } else {
