@@ -1,0 +1,10 @@
+{
+  "tree": "a4f8f382960db47c4656258d125048f4f9ceac7c+d1fba762150c532c",
+  "lines": 77,
+  "serves": "truefit#94",
+  "considered": "contract::check_real (split into real_run, reused by next, rather than a second runner); host::quiet (its timeout and process-group kill moved into host::bounded, which answer now uses too, rather than a second copy); stale() (split into the why and the task, so next can run the real run between them)",
+  "reviewer": "codex:01a23a79-f28c-7f32-894b-bcdd495906e5:default",
+  "author": "claude-code:c49abb3f-c974-536f-9365-e8ff4b2ebb52:opus",
+  "cut": "In src/contract.rs, build the skipped-case and execution-failure reasons in real_run’s existing case loop and pass them to tasks, deleting the unrun helper that reconstructs them from JSON. Read the passing record once and reuse it for both the freshness check and stale-task evidence. In tests/cli.rs, reuse the plutil sample’s agreement and difference coverage, adding the version, answer, and no-write assertions there and trimming the new fixture to the missing-program case.",
+  "answer": "Made all three: real_run returns a Run whose blocked reasons are built in its case loop and the unrun helper is gone; tasks reads the record once and passes it to stale() and stale_task(); the plutil sample test now holds agreement (note with version, record unchanged) and difference (answers, no differ file written), and the new fixture is only the missing-program case (testdata/missing)."
+}
