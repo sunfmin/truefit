@@ -1811,9 +1811,10 @@ fn next_gives_a_stale_model_only_when_a_covered_functions_lines_change() {
         out["notes"].as_array().unwrap().contains(&note.into()),
         "{out:#}"
     );
+    // A line added inside applied_once, none removed.
     let inside = awk.replace(
         "if (applied[m] > 1) return 0",
-        "if (applied[m] >= 2) return 0",
+        "if (applied[m] > 1) return 0\n  # each message once",
     );
     std::fs::write(dir.join("queue.awk"), inside).unwrap();
     let (_, out) = truefit_in(&dir, &["next"]);
@@ -1829,10 +1830,28 @@ fn next_gives_a_stale_model_only_when_a_covered_functions_lines_change() {
     );
     // Without `function`, an entry covers its whole file, as before.
     let dir = model_sample("stale-whole", &[]);
-    confirmed(&dir, only(r#"{ action = "Step", file = "queue.awk" }"#));
-    std::fs::write(dir.join("queue.awk"), awk + "# a change\n").unwrap();
+    let (_, toml) = confirmed(&dir, only(r#"{ action = "Step", file = "queue.awk" }"#));
+    std::fs::write(dir.join("queue.awk"), awk.clone() + "# a change\n").unwrap();
     let (_, out) = truefit_in(&dir, &["next"]);
     assert_eq!(out["task"]["kind"], "stale-model", "{out:#}");
+    // So does one naming a function found at neither commit; once it is
+    // added, its lines are a change of it.
+    let later = only(r#"{ action = "Later", file = "queue.awk", function = "later" }"#);
+    std::fs::write(dir.join("truefit.toml"), later(&toml)).unwrap();
+    let (_, out) = truefit_in(&dir, &["next"]);
+    let entry = |out: &Value| out["task"]["evidence"]["changed"][0]["covers"][0].clone();
+    assert_eq!(entry(&out).get("changed"), None, "{out:#}");
+    std::fs::write(
+        dir.join("queue.awk"),
+        awk + "function later() { return 1 }\n",
+    )
+    .unwrap();
+    let (_, out) = truefit_in(&dir, &["next"]);
+    assert_eq!(
+        entry(&out)["changed"],
+        serde_json::json!(["later"]),
+        "{out:#}"
+    );
 }
 
 /// `toml` with its model's `commit` set to `commit`.

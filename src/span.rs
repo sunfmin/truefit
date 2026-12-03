@@ -41,7 +41,7 @@ pub fn spans(text: &str, name: &str) -> Vec<Lines> {
     .unwrap();
     let mut within: Vec<Lines> = definitions(&lines, &block, (1, lines.len()))
         .into_iter()
-        .flat_map(|b| definitions(&lines, &def, (b.0 + 1, b.1)))
+        .flat_map(|b| definitions(&lines, &def, b))
         .collect();
     within.dedup();
     if within.is_empty() { all } else { within }
@@ -124,10 +124,11 @@ mod tests {
 
     #[test]
     fn a_span_ends_where_its_braces_close_or_its_indentation_does() {
-        let rust = "struct A;\nimpl A {\n    fn next(\n        x: u8,\n    ) {\n        if x {}\n    }\n}\nimpl B {\n    fn next() { b() }\n}\n";
+        let rust = "struct A;\nimpl A {\n    fn next(\n        x: u8,\n    ) {\n        let y = x;\n    }\n}\nimpl B {\n    fn next() { b() }\n}\nimpl C { fn next() {} }\n";
         assert_eq!(spans(rust, "A::next"), vec![(3, 7)]);
-        assert_eq!(spans(rust, "next"), vec![(3, 7), (10, 10)]);
-        assert_eq!(spans(rust, "C::next"), vec![(3, 7), (10, 10)]);
+        assert_eq!(spans(rust, "next"), vec![(3, 7), (10, 10), (12, 12)]);
+        assert_eq!(spans(rust, "C::next"), vec![(12, 12)]);
+        assert_eq!(spans(rust, "D::next"), vec![(3, 7), (10, 10), (12, 12)]);
         let python = "def f(x):\n    y = {1: 2}\n\n    return y\n\ndef g():\n    pass\n";
         assert_eq!(spans(python, "f"), vec![(1, 4)]);
         assert_eq!(spans(python, "h"), vec![]);
