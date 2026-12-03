@@ -1933,23 +1933,17 @@ fn a_test_check_names_its_tests_and_truefit_finds_them_in_the_suites_listing() {
     let renamed = promise("renamed", "test kept_twice");
     let partly = promise("partly", "test once");
     let (bare, bare_too) = (promise("bare", "test"), promise("bare-too", "test"));
-    let head = "[promises]\nsources = []\ntests = \"./list-tests --list\"\n";
+    let head = "[promises]\nsources = []\ntests = \"sh ./list-tests --list\"\n";
     let dir = config(
         "promise-tests",
         &format!("{head}{listed}{renamed}{partly}{bare}{bare_too}"),
     );
     // cargo's listing (`<path>::<name>: test`), swift's (`<Suite>/<name>`) and a count line.
-    let script = dir.join("list-tests");
     std::fs::write(
-        &script,
-        "#!/bin/sh\n[ \"$1\" = --list ] || exit 3\nprintf 'cli::kept_once: test\\nSuite.Case/test_two\\n2 tests, 0 benchmarks\\n'\n",
+        dir.join("list-tests"),
+        "[ \"$1\" = --list ] || exit 3\nprintf 'cli::kept_once: test\\nSuite.Case/test_two\\n2 tests, 0 benchmarks\\n'\n",
     )
     .unwrap();
-    Command::new("chmod")
-        .arg("+x")
-        .arg(&script)
-        .status()
-        .unwrap();
     let (code, out) = truefit_in(&dir, &["promise"]);
     assert_eq!(code, Some(1), "{out:#}");
     assert_eq!(
@@ -2029,7 +2023,7 @@ fn a_test_check_names_its_tests_and_truefit_finds_them_in_the_suites_listing() {
     );
     // A listing that fails, or runs past its bound, is a fault.
     for (tests, says) in [
-        ("./list-tests", "did not succeed"),
+        ("sh ./list-tests", "did not succeed"),
         ("sleep 5", "timed out after 1 s"),
     ] {
         std::fs::write(

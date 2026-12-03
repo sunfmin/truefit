@@ -113,7 +113,7 @@ pub fn faults(config: &Config) -> Vec<Value> {
         faults.extend(crate::kept::faults(p));
         for (rung, arg) in p.checks() {
             let known = match rung {
-                "test" => arg.is_empty() || crate::suite::names(arg).iter().all(|n| !n.is_empty()),
+                "test" => arg.is_empty() || crate::suite::names(arg).all(|n| !n.is_empty()),
                 "sim" => arg.is_empty(),
                 "contract" => config.standin.iter().any(|s| s.name == arg),
                 "model" => config.model.iter().any(|m| m.name == arg),
@@ -182,7 +182,7 @@ pub fn run(root: &Path, marks: &[&str], why: Option<&str>) -> Result<(Value, boo
 
 /// The suite's listing, when a promise's `test` check names a test and
 /// `[promises] tests` is declared; None otherwise.
-fn listing(root: &Path, config: &Config) -> Result<Option<Vec<String>>, Vec<Value>> {
+fn listing(root: &Path, config: &Config) -> Result<Option<String>, Vec<Value>> {
     let named = config.promise.iter().any(|p| {
         p.checks()
             .iter()
@@ -206,7 +206,7 @@ fn status<'p>(
     root: &Path,
     config: &Config,
     p: &'p Promise,
-    listed: Option<&[String]>,
+    listed: Option<&str>,
 ) -> (Value, Vec<(&'p str, String)>) {
     let checks = p.checks();
     let has = |rung: &str| checks.iter().any(|(r, _)| *r == rung);

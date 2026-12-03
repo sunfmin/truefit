@@ -7,39 +7,37 @@ use serde_json::Value;
 use std::path::Path;
 
 /// The names a `test` check's argument gives: `a, b` is `a` and `b`.
-pub fn names(arg: &str) -> Vec<&str> {
-    arg.split(',').map(str::trim).collect()
+pub fn names(arg: &str) -> impl Iterator<Item = &str> {
+    arg.split(',').map(str::trim)
 }
 
 /// The suite's listing, one test a line: `command` run by `sh -c` in `root`,
 /// killed past `limit` seconds. A listing that cannot be had is a fault.
-pub fn list(root: &Path, command: &str, limit: u64) -> Result<Vec<String>, Vec<Value>> {
+pub fn list(root: &Path, command: &str, limit: u64) -> Result<String, Vec<Value>> {
     let argv = ["sh", "-c", command].map(String::from);
-    let fix = "make `[promises] tests` a command that prints the suite's tests, one per line, within `tests_limit` seconds";
-    match crate::host::quiet(root, &argv, limit) {
-        Ok(Some((status, out))) if status.success() => Ok(String::from_utf8_lossy(&out)
-            .lines()
-            .map(String::from)
-            .collect()),
-        Ok(_) => Err(vec![fault(
-            format!("`[promises] tests` `{command}` did not succeed"),
-            fix,
-        )]),
-        Err(e) => Err(vec![fault(format!("`[promises] tests`: {e}"), fix)]),
-    }
+    let why = match crate::host::quiet(root, &argv, limit) {
+        Ok(Some((status, out))) if status.success() => {
+            return Ok(String::from_utf8_lossy(&out).into_owned());
+        }
+        Ok(_) => format!("`{command}` did not succeed"),
+        Err(e) => e,
+    };
+    Err(vec![fault(
+        format!("`[promises] tests`: {why}"),
+        "make `[promises] tests` a command that prints the suite's tests, one per line, within `tests_limit` seconds",
+    )])
 }
 
 /// Why the tests `arg` names are not all in `listed`, or None: each is.
 /// `listed` None: no listing is declared.
-pub fn unlisted(listed: Option<&[String]>, arg: &str) -> Option<String> {
+pub fn unlisted(listed: Option<&str>, arg: &str) -> Option<String> {
     let Some(listed) = listed else {
         return Some(format!(
             "`test {arg}`: no `[promises] tests` lists the suite's tests, so truefit cannot see them"
         ));
     };
     let missing: Vec<String> = names(arg)
-        .into_iter()
-        .filter(|n| !listed.iter().any(|line| holds(line, n)))
+        .filter(|n| !listed.lines().any(|line| holds(line, n)))
         .map(|n| format!("`{n}`"))
         .collect();
     (!missing.is_empty()).then(|| {
