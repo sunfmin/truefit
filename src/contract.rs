@@ -4,14 +4,13 @@
 use crate::config::{CONFIG, Config, load};
 use crate::date;
 use crate::fault;
-use crate::host::{find, read, scratch, write};
+use crate::host::{find, quiet, read, scratch, write};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus, Stdio};
-use std::time::Duration;
+use std::process::{Command, Stdio};
 
 const PARTS: [&str; 4] = ["exit", "stdout", "stderr", "files"];
 
@@ -625,51 +624,6 @@ fn ready(root: &Path, argv: &[String], limit: u64) -> Result<(), String> {
         _ if argv.is_empty() => Ok(()),
         Some((status, _)) if status.success() => Ok(()),
         _ => Err(format!("`{}` did not succeed", argv.join(" "))),
-    }
-}
-
-/// The exit status and stdout of `argv`, run in `root` to read a fact, or
-/// None: it cannot run. Past `limit` seconds it is killed with every process
-/// it started, and Err names it: a hung tool never hangs truefit.
-fn quiet(
-    root: &Path,
-    argv: &[String],
-    limit: u64,
-) -> Result<Option<(ExitStatus, Vec<u8>)>, String> {
-    let spawned = argv.first().and_then(|p| find(root, p)).and_then(|p| {
-        let mut command = Command::new(p);
-        command
-            .args(&argv[1..])
-            .current_dir(root)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null());
-        // Its own process group, so a kill reaches the children it started too.
-        #[cfg(unix)]
-        std::os::unix::process::CommandExt::process_group(&mut command, 0);
-        command.spawn().ok()
-    });
-    let Some(mut child) = spawned else {
-        return Ok(None);
-    };
-    let pid = child.id();
-    let (tx, rx) = std::sync::mpsc::channel();
-    // Its stdout closes once it and every child holding it are done.
-    std::thread::spawn(move || {
-        let mut out = Vec::new();
-        let _ = child.stdout.take().unwrap().read_to_end(&mut out);
-        let _ = tx.send(child.wait().map(|status| (status, out)));
-    });
-    match rx.recv_timeout(Duration::from_secs(limit)) {
-        Ok(done) => Ok(done.ok()),
-        Err(_) => {
-            // SAFETY: kill(2) on the process group it leads; it touches no memory.
-            #[cfg(unix)]
-            unsafe {
-                libc::kill(-(pid as i32), libc::SIGKILL);
-            }
-            Err(format!("`{}` timed out after {limit} s", argv.join(" ")))
-        }
     }
 }
 

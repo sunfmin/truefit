@@ -1,0 +1,10 @@
+{
+  "tree": "7e5e2e135a141848f99388e36dbef01f1fa0b6f9+d1fba762150c532c",
+  "lines": 102,
+  "serves": "truefit#97",
+  "considered": "Reused contract's bounded command run (quiet) by moving it to host rather than writing a second runner; weighed reusing [contract] fact_limit for the listing's bound (kept tests_limit: a cold cargo listing outlasts 10 s); kept the listing's matching in its own module, suite.rs, rather than growing promise.rs past 440 lines",
+  "reviewer": "codex:01a23a4e-8ffb-7ab0-8a36-26b2d98a2a4e:default",
+  "author": "claude-code:fff785de-2e4f-5cd7-bfa0-a33708cad9dc:opus",
+  "cut": "In src/suite.rs, return a trimmed-name iterator from `names`, keep the listing stdout as one string and scan it with `.lines()`, and route command failures and timeouts through one `fault` construction while preserving their messages. In src/promise.rs, validate names directly on that iterator and pass the listing as `Option<&str>`. In tests/cli.rs, invoke the fixture with `sh ./list-tests` and delete the `chmod` setup.",
+  "answer": "Made every cut as named: names returns an iterator, the listing is one String scanned by lines(), one fault for a failed or timed-out listing, promise.rs validates on the iterator and passes Option<&str>, the test runs its script by sh with no chmod; 109 -> 102 lines net, the rest is the feature (status, name-tests task, listing, matching)."
+}

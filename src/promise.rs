@@ -31,13 +31,16 @@ const CONCURRENT: &str = "at once, concurrent, concurrently, in parallel, simult
 同時, 並行, 並列, 順不同, 再試行, リトライ, クラッシュ, 再起動, 中断, 失われ, 重複, 二重, 一度だけ";
 
 /// `[promises]`: the files whose sentences are candidates, how many days of
-/// history the fixes are read from, and how many fixes make a file fixed often.
+/// history the fixes are read from, how many fixes make a file fixed often,
+/// and the command that lists the suite's tests, with the seconds it may take.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Sources {
     sources: Vec<String>,
     pub history_days: u64,
     pub fixed_often: usize,
+    tests: Option<String>,
+    tests_limit: u64,
 }
 
 impl Default for Sources {
@@ -48,6 +51,8 @@ impl Default for Sources {
                 .into(),
             history_days: 180,
             fixed_often: 3,
+            tests: None,
+            tests_limit: 120,
         }
     }
 }
@@ -116,7 +121,8 @@ pub fn faults(config: &Config) -> Vec<Value> {
         faults.extend(crate::kept::faults(p));
         for (rung, arg) in p.checks() {
             let known = match rung {
-                "test" | "sim" => arg.is_empty(),
+                "test" => arg.is_empty() || crate::suite::names(arg).all(|n| !n.is_empty()),
+                "sim" => arg.is_empty(),
                 "contract" => config.standin.iter().any(|s| s.name == arg),
                 "model" => config.model.iter().any(|m| m.name == arg),
                 _ => false,
@@ -124,7 +130,7 @@ pub fn faults(config: &Config) -> Vec<Value> {
             if !known {
                 faults.push(fault(
                     format!("promise `{n}`: check `{rung} {arg}` names no check here"),
-                    "name `test`, `contract <a declared stand-in>`, `sim` or `model <a declared model>`",
+                    "name `test <test>[, <test>...]`, `contract <a declared stand-in>`, `sim` or `model <a declared model>`",
                 ));
             }
         }
@@ -140,10 +146,11 @@ pub fn run(root: &Path, marks: &[&str], why: Option<&str>) -> Result<(Value, boo
         let owed = crate::history::found(root, &config).0;
         mark(root, &found, &owed, marks, why)?;
     }
+    let listed = listing(root, &config)?;
     let promises: Vec<Value> = config
         .promise
         .iter()
-        .map(|p| status(root, &config, p).0)
+        .map(|p| status(root, &config, p, listed.as_deref()).0)
         .collect();
     let (unmarked, unregistered) = candidates(root, &config, &found);
     let failing = |s: &str| promises.iter().filter(|p| p["status"] == s).count();
@@ -167,6 +174,9 @@ pub fn run(root: &Path, marks: &[&str], why: Option<&str>) -> Result<(Value, boo
     {
         next.push("give each `kept` promise with no end (`warning`) the end its reason names, before its grace runs out, as its `warning` and `suggest` say");
     }
+    if failing("unnamed") > 0 {
+        next.push("name the test that keeps each `unnamed` promise in its check, `test <name>`, as `[promises] tests` lists it (`truefit next`: `name-tests`)");
+    }
     if next.is_empty() {
         next.push("nothing: every promise is checked and reached, or kept with its reason and its end; commit .truefit/");
     }
@@ -178,11 +188,34 @@ pub fn run(root: &Path, marks: &[&str], why: Option<&str>) -> Result<(Value, boo
     Ok((report, ok))
 }
 
-/// One promise's status: `kept`, `unchecked`, `unreached`, `unbacked` (a
-/// model reaches it, but its last check lacks a passing TLC run, an accept
-/// trace or a reject trace that breaks it) or `checked`; and, when
-/// `unbacked`, each model that does not back it, with why.
-fn status<'p>(root: &Path, config: &Config, p: &'p Promise) -> (Value, Vec<(&'p str, String)>) {
+/// The suite's listing, when a promise's `test` check names a test and
+/// `[promises] tests` is declared; None otherwise.
+fn listing(root: &Path, config: &Config) -> Result<Option<String>, Vec<Value>> {
+    let named = config.promise.iter().any(|p| {
+        p.checks()
+            .iter()
+            .any(|&(r, a)| r == "test" && !a.is_empty())
+    });
+    match &config.promises.tests {
+        Some(command) if named => {
+            crate::suite::list(root, command, config.promises.tests_limit).map(Some)
+        }
+        _ => Ok(None),
+    }
+}
+
+/// One promise's status: `kept`, `unchecked` (among others: a test it names
+/// the suite does not list), `unreached`, `unbacked` (a model reaches it,
+/// but its last check lacks a passing TLC run, an accept trace or a reject
+/// trace that breaks it), `unnamed` (all else holds, but a `test` check
+/// names no test) or `checked`; and, when `unbacked`, each model that does
+/// not back it, with why.
+fn status<'p>(
+    root: &Path,
+    config: &Config,
+    p: &'p Promise,
+    listed: Option<&str>,
+) -> (Value, Vec<(&'p str, String)>) {
     let checks = p.checks();
     let has = |rung: &str| checks.iter().any(|(r, _)| *r == rung);
     let mut report = json!({"name": p.name, "says": p.says, "source": p.source, "check": p.check});
@@ -196,6 +229,12 @@ fn status<'p>(root: &Path, config: &Config, p: &'p Promise) -> (Value, Vec<(&'p 
         && p.why.as_deref().is_none_or(|w| w.trim().is_empty())
     {
         ("unchecked", "it is about what runs at once or in an order the system does not choose: it needs both `sim` and `model`, or a `why` for a cheaper check".into())
+    } else if let Some(why) = checks
+        .iter()
+        .filter(|&&(rung, arg)| rung == "test" && !arg.is_empty())
+        .find_map(|&(_, arg)| crate::suite::unlisted(listed, arg))
+    {
+        ("unchecked", why)
     } else {
         let unreached: Vec<String> = checks
             .iter()
@@ -233,6 +272,10 @@ fn status<'p>(root: &Path, config: &Config, p: &'p Promise) -> (Value, Vec<(&'p 
                 models = unbacked;
                 ("unbacked", why)
             }
+            (true, true) if checks.contains(&("test", "")) => (
+                "unnamed",
+                "its `test` check names no test, so truefit cannot see one keep it".into(),
+            ),
             (true, true) => ("checked", String::new()),
         }
     };
@@ -348,10 +391,12 @@ fn mark(
     host::save(root, MARKS, &marks)
 }
 
-/// The `unregistered-promise`, `unchecked-promise`, `unreached-promise` and
-/// `unbacked-model` tasks.
-pub fn tasks(root: &Path, config: &Config) -> Vec<Value> {
+/// The `unregistered-promise`, `unchecked-promise`, `unreached-promise`,
+/// `unbacked-model` and `name-tests` tasks.
+pub fn tasks(root: &Path, config: &Config) -> Result<Vec<Value>, Vec<Value>> {
+    let listed = listing(root, config)?;
     let mut tasks = Vec::new();
+    let mut unnamed = Vec::new();
     let (unmarked, unregistered) = candidates(root, config, &sentences(root, config));
     if !unmarked.is_empty() || !unregistered.is_empty() {
         tasks.push(json!({
@@ -366,7 +411,7 @@ pub fn tasks(root: &Path, config: &Config) -> Vec<Value> {
     // Each unbacked model, with each promise it does not back and why.
     let mut unbacked: std::collections::BTreeMap<&str, Vec<Value>> = Default::default();
     for p in &config.promise {
-        let (s, models) = status(root, config, p);
+        let (s, models) = status(root, config, p, listed.as_deref());
         for (m, why) in models {
             unbacked
                 .entry(m)
@@ -376,11 +421,15 @@ pub fn tasks(root: &Path, config: &Config) -> Vec<Value> {
         let kind = match s["status"].as_str() {
             Some("unchecked") => "unchecked-promise",
             Some("unreached") => "unreached-promise",
+            Some("unnamed") => {
+                unnamed.push(json!({"name": p.name, "says": p.says, "source": p.source}));
+                continue;
+            }
             _ => continue,
         };
         let steps = if kind == "unchecked-promise" {
             format!(
-                "Give promise `{}` its checks in {CONFIG}, from the cheapest rung that keeps it: `test`, `contract <stand-in>`, `sim`, `model <model>`. One about what runs at once or in an order the system does not choose (`truefit --help`, what to model) needs `sim` and `model`: write the simulation's check and the model's invariant by its name; a cheaper check needs its reason in `why`. One no check can keep yet is `kept = \"<why>\"` with the end its reason names (`kept_until`, `kept_while_absent`, `kept_until_issue`), or `kept_forever = true` when no check can ever exist. One whose `kept` ended (its `why` says how) needs its check now; give it a new end only when its reason still holds.",
+                "Give promise `{}` its checks in {CONFIG}, from the cheapest rung that keeps it: `test`, `contract <stand-in>`, `sim`, `model <model>`. One about what runs at once or in an order the system does not choose (`truefit --help`, what to model) needs `sim` and `model`: write the simulation's check and the model's invariant by its name; a cheaper check needs its reason in `why`. One no check can keep yet is `kept = \"<why>\"` with the end its reason names (`kept_until`, `kept_while_absent`, `kept_until_issue`), or `kept_forever = true` when no check can ever exist. One whose `kept` ended (its `why` says how) needs its check now; give it a new end only when its reason still holds. One whose `test <name>` the suite does not list (`why`) needs that test, or its check the name the test has now; declare `[promises] tests` where none lists the suite.",
                 p.name
             )
         } else {
@@ -412,7 +461,17 @@ pub fn tasks(root: &Path, config: &Config) -> Vec<Value> {
             "accept": "truefit promise",
         }));
     }
-    tasks
+    if !unnamed.is_empty() {
+        tasks.push(json!({
+            "kind": "name-tests",
+            "summary": format!("{} promises' `test` checks name no test", unnamed.len()),
+            "files": [CONFIG],
+            "evidence": {"promises": unnamed, "tests": config.promises.tests},
+            "steps": format!("For each promise in `evidence`, find the test that breaks when the promise does, or write it and see it fail with the promise broken, and name it in the promise's check, `test <name>[, <name>...]`, by the name the suite lists. Declare `[promises] tests` in {CONFIG}, a command that prints the suite's tests one per line (`cargo test --workspace -- --list`, `swift test list`, `go test -list . ./...`), where none is. Commit {CONFIG} and the tests."),
+            "accept": "truefit promise",
+        }));
+    }
+    Ok(tasks)
 }
 
 #[cfg(test)]
