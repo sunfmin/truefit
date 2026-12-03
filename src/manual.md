@@ -60,6 +60,7 @@ them are relative to it, others are looked up on PATH.
 standins = ["tests/fake-*", "tests/fakes"] # where the repo's stand-ins live
 fresh_days = 30                       # a passing real run older is stale (default 30)
 fact_limit = 10                       # seconds a `ready` or `version` command may take (default 10)
+real_limit = 300                      # seconds `next`'s real run of a stale contract may take (default 300)
 
 [[standin]]
 name = "git"                          # what `--real <name>` names
@@ -568,8 +569,9 @@ every one (`tasks`), each with its `kind`, `summary`, `files`, `evidence`,
 one task by its steps, run its accept command, commit, then `truefit next`
 again. No task is an answer: every tie is fresh. It exits 0 with tasks or
 without, 2 on a fault in `truefit.toml`. It runs each stand-in's `version`
-command, never a case, reads kept seeds without running the simulation, and
-compares models' coverage with git, never running TLC.
+command, and a stale contract's real run (below); reads kept seeds without
+running the simulation, and compares models' coverage with git, never
+running TLC. It writes nothing in the repo.
 
 - `no-contract`: a file under `[contract] standins` (paths, or globs whose
   `*` and `?` match within one path part, `**` any directories; a
@@ -578,14 +580,23 @@ compares models' coverage with git, never running TLC.
   not guessed: without `standins` none is looked for, and `notes` says so.
 - `stale-contract`: a declared stand-in whose last passing real run
   (`.truefit/<name>.json`) is missing, older than `fresh_days`, or against
-  another version than its `version` command answers here now.
+  another version than its `version` command answers here now, and whose
+  real run `next` could not run here. For each stale contract `next` runs
+  the real run itself, as `truefit contract --real <name>` does but writing
+  no record, killed with its children past `[contract] real_limit` seconds:
+  when every case agrees there is no task, and `notes` says so with the
+  version and the seconds it took (the record stays as committed, so the
+  next `next` runs it again); when a case differs it is a `differing-case`
+  task with this run's answers; when the real program is missing, its
+  `ready` fails, a case is not run or cannot run, or it passes its limit,
+  it is this task, its `why` saying which.
 - `standin-without-faults`: a declared stand-in with no `faults`, and no
   `no_faults` whose `sha256` is the stand-in's now (`evidence` has it): read
   the system's code at each call to the real program, and declare each fault
   it handles after a step took effect, with its case and the system's test.
 - `differing-case`: the last real run found cases whose answers differ
-  (`.truefit/<name>.differ.json`, with both answers): make the stand-in
-  answer as the real program does.
+  (`next`'s own, else `.truefit/<name>.differ.json`, with both answers):
+  make the stand-in answer as the real program does.
 - `nondeterministic-sim`: kept seeds whose two runs differed, each with the
   first line they differ at: make the simulation choose all from the seed.
 - `failing-seed`: a kept seed that failed when last run: fix the bug it

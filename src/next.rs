@@ -28,7 +28,7 @@ pub fn run(root: &Path, all: bool) -> Result<Value, Vec<Value>> {
     }
     let next = match (tasks.is_empty(), all) {
         (true, _) => {
-            "nothing: every declared stand-in's contract is fresh and declares its faults, none is without one, no kept seed fails, no kept counterexample of a model fails, no model's covered code changed since its commit, every promise is registered, checked, reached and backed, and no file fixed often nor failing seed owes one"
+            "nothing: every declared stand-in's contract is fresh or agrees in a real run here, and declares its faults, none is without one, no kept seed fails, no kept counterexample of a model fails, no model's covered code changed since its commit, every promise is registered, checked, reached and backed, and no file fixed often nor failing seed owes one"
         }
         (false, true) => "do each task by its steps, then run its accept command and commit",
         (false, false) => "do the task by its steps, then run its accept command and commit",

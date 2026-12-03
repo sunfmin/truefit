@@ -407,12 +407,14 @@ fn next_gives_each_kind_of_task_once_on_the_sample_with_its_evidence() {
     let dir = sample("plutil", "next");
     let (code, _) = truefit_in(&dir, &["contract", "--real"]);
     assert_eq!(code, Some(1), "plutil-wrong differs");
+    // plutil-wrong has no passing real run: next runs it, and it differs.
+    std::fs::remove_file(dir.join(".truefit/plutil-wrong.differ.json")).unwrap();
     let (code, out) = truefit_in(&dir, &["next", "--all"]);
     assert_eq!(code, Some(0), "{out:#}");
     assert!(out["by"].as_str().unwrap().starts_with("truefit "));
     assert_eq!(
         out["counts"],
-        serde_json::json!({"no-contract": 1, "stale-contract": 1, "standin-without-faults": 1, "differing-case": 1})
+        serde_json::json!({"no-contract": 1, "standin-without-faults": 1, "differing-case": 1})
     );
     let tasks = out["tasks"].as_array().unwrap();
     let kind = |k: &str| tasks.iter().find(|t| t["kind"] == k).unwrap();
@@ -423,9 +425,6 @@ fn next_gives_each_kind_of_task_once_on_the_sample_with_its_evidence() {
         serde_json::json!(["plutil-undeclared", "truefit.toml"])
     );
     assert_eq!(none["accept"], "truefit contract --real plutil-undeclared");
-    let stale = kind("stale-contract");
-    assert_eq!(stale["evidence"]["standin"], "plutil-wrong");
-    assert!(stale["evidence"]["real_run"].is_null());
     let differ = kind("differing-case");
     assert_eq!(
         differ["files"],
@@ -442,23 +441,24 @@ fn next_gives_each_kind_of_task_once_on_the_sample_with_its_evidence() {
     assert_eq!(first["task"], tasks[0]);
     assert!(first.get("tasks").is_none());
 
-    // A passing run long ago, against another version: stale for both reasons.
+    // A passing run long ago, against another version: stale for both
+    // reasons; it agrees here, so no task, a note.
     std::fs::write(
         dir.join(".truefit/plutil.json"),
         r#"{"date": "2000-01-01", "version": "0.0-other"}"#,
     )
     .unwrap();
     let (_, out) = truefit_in(&dir, &["next", "--all"]);
-    let plutil = out["tasks"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|t| t["evidence"]["standin"] == "plutil")
-        .unwrap();
-    let why = plutil["evidence"]["why"].as_array().unwrap();
-    assert_eq!(why.len(), 2, "{plutil:#}");
-    assert!(why[0].as_str().unwrap().contains("over fresh_days (30)"));
-    assert!(why[1].as_str().unwrap().contains("0.0-other"));
+    assert_eq!(out["counts"].get("stale-contract"), None, "{out:#}");
+    let note = (out["notes"].as_array().unwrap().iter())
+        .filter_map(|n| n.as_str())
+        .find(|n| n.starts_with("stand-in plutil is stale"))
+        .unwrap_or_else(|| panic!("{out:#}"));
+    assert!(
+        note.contains("over fresh_days (30)") && note.contains("0.0-other"),
+        "{note}"
+    );
+    assert!(note.contains("every case agrees: 5 cases"), "{note}");
 }
 
 #[test]
@@ -620,6 +620,135 @@ args = ["hi"]
     assert!(out["task"].is_null());
 }
 
+#[test]
+fn next_runs_a_stale_contracts_real_run_and_gives_a_task_only_when_it_differs_or_cannot_run() {
+    let dir = config(
+        "next-runs",
+        r#"[[standin]]
+name = "agrees"
+run = ["/bin/echo"]
+real = ["echo"]
+version = ["/bin/echo", "2.0"]
+[[standin.case]]
+name = "c"
+args = ["hi"]
+[[standin]]
+name = "differs"
+run = ["/bin/echo", "x"]
+real = ["echo"]
+[[standin.case]]
+name = "c"
+args = ["hi"]
+[[standin]]
+name = "missing"
+run = ["/bin/echo"]
+real = ["truefit-no-such-program"]
+[[standin.case]]
+name = "c"
+"#,
+    );
+    // It passed today against 1.0; 2.0 is installed now.
+    let today = Command::new("date")
+        .args(["-u", "+%F"])
+        .output()
+        .unwrap()
+        .stdout;
+    let record = format!(
+        r#"{{"date": "{}", "version": "1.0"}}"#,
+        String::from_utf8(today).unwrap().trim()
+    );
+    std::fs::create_dir_all(dir.join(".truefit")).unwrap();
+    std::fs::write(dir.join(".truefit/agrees.json"), &record).unwrap();
+    let (code, out) = truefit_in(&dir, &["next", "--all"]);
+    assert_eq!(code, Some(0), "{out:#}");
+    let tasks = out["tasks"].as_array().unwrap();
+    let of = |k: &str| -> Vec<&Value> { tasks.iter().filter(|t| t["kind"] == k).collect() };
+    let stale = of("stale-contract");
+    assert_eq!(stale.len(), 1, "{out:#}");
+    assert_eq!(stale[0]["evidence"]["standin"], "missing");
+    let why = stale[0]["summary"].as_str().unwrap();
+    assert!(
+        why.contains("`truefit-no-such-program` is not found here"),
+        "{why}"
+    );
+    let differ = of("differing-case");
+    assert_eq!(differ.len(), 1, "{out:#}");
+    let case = &differ[0]["evidence"]["real_run"]["cases"][0];
+    assert_eq!(case["case"], "c");
+    assert_eq!(case["standin"]["stdout"], "x hi\n");
+    assert_eq!(case["real"]["stdout"], "hi\n");
+    let note = out["notes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|n| n.as_str())
+        .find(|n| n.starts_with("stand-in agrees"))
+        .unwrap_or_else(|| panic!("no note of agrees: {out:#}"));
+    assert!(
+        note.contains("every case agrees") && note.contains("version 2.0"),
+        "{note}"
+    );
+    assert!(note.contains(" s"), "{note}");
+    // next writes nothing in the repo: the worker commits a record when a task asks.
+    assert_eq!(
+        std::fs::read_to_string(dir.join(".truefit/agrees.json")).unwrap(),
+        record
+    );
+    let mut written: Vec<_> = std::fs::read_dir(dir.join(".truefit"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    written.sort();
+    assert_eq!(written, ["agrees.json"]);
+}
+
+#[test]
+fn a_real_run_in_next_past_real_limit_is_killed_and_the_contract_stays_stale() {
+    let dir = config("real-limit", "");
+    let pid = dir.join("hang.pid");
+    let hang = dir.join("hang");
+    std::fs::write(
+        &hang,
+        format!(
+            "#!/bin/sh\nsleep 600 &\necho $! > {}\nwait\n",
+            pid.display()
+        ),
+    )
+    .unwrap();
+    Command::new("chmod").arg("+x").arg(&hang).status().unwrap();
+    std::fs::write(
+        dir.join("truefit.toml"),
+        format!(
+            "[contract]\nreal_limit = 1\n[[standin]]\nname = \"slow\"\nrun = [\"/bin/echo\"]\nreal = [\"{}\"]\n[[standin.case]]\nname = \"c\"\n",
+            hang.display()
+        ),
+    )
+    .unwrap();
+    let start = std::time::Instant::now();
+    let (code, out) = truefit_in(&dir, &["next", "--all"]);
+    assert!(start.elapsed().as_secs_f64() < 3.0, "{:?}", start.elapsed());
+    assert_eq!(code, Some(0), "{out:#}");
+    let stale = out["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["kind"] == "stale-contract")
+        .unwrap_or_else(|| panic!("{out:#}"));
+    let why = stale["summary"].as_str().unwrap();
+    assert!(why.contains("real_limit (1 s)"), "{why}");
+    let pid = std::fs::read_to_string(&pid).unwrap();
+    let gone = (0..50).any(|_| {
+        let alive = Command::new("kill")
+            .args(["-0", pid.trim()])
+            .stderr(std::process::Stdio::null())
+            .status()
+            .unwrap()
+            .success();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        !alive
+    });
+    assert!(gone, "its child is left running");
+}
 #[test]
 fn next_without_declared_stand_in_places_says_so() {
     let dir = config("no-places", "");
@@ -2944,11 +3073,25 @@ name = "c"
     };
     let start = std::time::Instant::now();
     let (code, out) = truefit_in(&dir, &["next", "--all"]);
-    assert!(start.elapsed().as_secs_f64() < 2.0, "{:?}", start.elapsed());
+    // echo's version, then hangs' ready in next's real run: a second each.
+    assert!(start.elapsed().as_secs_f64() < 3.0, "{:?}", start.elapsed());
     assert_eq!(code, Some(0), "{out:#}");
+    let stale = &out["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["kind"] == "stale-contract")
+        .unwrap()["summary"];
+    assert!(
+        stale
+            .as_str()
+            .unwrap()
+            .contains("`./hang ready` timed out after 1 s"),
+        "{out:#}"
+    );
     assert_eq!(
-        out["counts"]["stale-contract"], 2,
-        "the other stand-in is still read: {out:#}"
+        out["counts"]["stale-contract"], 1,
+        "the other stand-in is still read, and agrees: {out:#}"
     );
     assert!(
         out["notes"].as_array().unwrap().iter().any(|n| n
