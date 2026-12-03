@@ -120,14 +120,6 @@
     },
     {
       "suite": "rust",
-      "file": "src/contract.rs",
-      "prod_lines": 464,
-      "commits_90d": 17,
-      "commits_total": 17,
-      "reason": "Deep enough: callers see run (the whole contract check, real or stand-in only), faults (config validation), without_faults, version and the two record paths; behind them sit case dirs, process spawning, fault env, normalisation, comparison and the .truefit record/differ writes. Unit tests stay on internal seams (normalise, differ). The 90-day churn is features (faults, ready/needs, no_faults) plus truefit#32's move of config, host and date out of it; no pass-through or shallow piece is left to move."
-    },
-    {
-      "suite": "rust",
       "file": "src/model.rs",
       "prod_lines": 631,
       "commits_90d": 24,
@@ -141,6 +133,14 @@
       "commits_90d": 19,
       "commits_total": 19,
       "reason": "Deep enough. Its interface is what config, main, next, kept, history, sim and model need of a promise and no more: the [promises] and [[promise]] declarations (Sources, Promise with checks()), their faults, run, tasks, MARKS and same_name; each caller uses one or two. Behind it is the policy of what a promise is to truefit: the check ladder, the concurrent rule needing sim and model, status (kept/unchecked/unreached/unbacked/checked) from sim, model, contract and kept, the candidate sentences in English, Chinese and Japanese, their marks, and the tasks next lists. The 360 lines are that policy and its agent-facing prose. It was already cut where it had a separable concept: prose (sentences, words, hash) and kept (a kept promise's end and grace) live in their own modules. Promise's kept_* fields are pub only for kept.rs, and a nested Kept struct would need serde(flatten), which deny_unknown_fields refuses. The one unit test reaches nothing private but the word lists, against prose::has_any. The 19 commits are features (CJK candidates, kept ends, unbacked models) and the splits themselves, not churn of one seam."
+    },
+    {
+      "suite": "rust",
+      "file": "src/contract.rs",
+      "prod_lines": 719,
+      "commits_90d": 31,
+      "commits_total": 31,
+      "reason": "Deep enough, again: callers see five items (run: the whole check, stand-in only or real; faults: config validation; tasks: what next lists; without_faults for promise; Standin::programs) over 719 lines of policy: case dirs, process spawning under fact_limit and real_limit, fault env, normalisation, comparison, the .truefit record/differ files, staleness by date and version, and next's own bounded real run that turns a stale contract into a note, a differing-case task or a stale task. Growth since the last keep (464 lines) is truefit#84 moving contract's tasks here, as model, promise, sim and history keep theirs, plus truefit#94's real run in next and truefit#100's nothing-declared answer: features, not a shallow seam. Splitting tasks out would break that one-module-per-concept convention and add a seam whose only caller is next; real_run is already the one run both check_real and tasks share. Unit tests stay on pure internal seams (normalise, differ); the rest is tested through the binary."
     }
   ],
   "measured": {
