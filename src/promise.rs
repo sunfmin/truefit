@@ -12,8 +12,13 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::Path;
 
-/// Where candidates' marks are kept, by the sentence's hash: committed.
-pub const MARKS: &str = ".truefit/promises.json";
+/// Where marks are kept, one file per hash, `<hash>.json`: committed. One
+/// file each, so two branches marking different hashes never touch one file.
+pub const MARKS: &str = ".truefit/marks";
+
+/// Where marks were kept before, all in one object by hash: read while it
+/// exists, and moved into [`MARKS`] by the first `--mark`.
+const OLD_MARKS: &str = ".truefit/promises.json";
 
 /// The checks a promise may name, from the cheapest.
 const LADDER: [&str; 4] = ["test", "contract", "sim", "model"];
@@ -316,7 +321,7 @@ pub fn same_name(a: &str, b: &str) -> bool {
 /// Of the candidates `found`, those no mark and no registered promise
 /// answers, and those marked `promise` that none registers.
 fn candidates(root: &Path, config: &Config, found: &[Value]) -> (Vec<Value>, Vec<Value>) {
-    let marks = host::read(root, MARKS);
+    let marks = marks(root);
     let says: Vec<String> = config.promise.iter().map(|p| plain(&p.says)).collect();
     let (mut unmarked, mut unregistered) = (Vec::new(), Vec::new());
     for c in found {
@@ -366,10 +371,7 @@ fn mark(
     pairs: &[&str],
     why: Option<&str>,
 ) -> Result<(), Vec<Value>> {
-    let mut marks = host::read(root, MARKS);
-    if !marks.is_object() {
-        marks = json!({});
-    }
+    let mut marks = serde_json::Map::new();
     let mut faults = Vec::new();
     for pair in pairs.chunks(2) {
         let (hash, mark) = (pair[0], pair.get(1).copied().unwrap_or(""));
@@ -377,14 +379,17 @@ fn mark(
         let task = owed.iter().find(|t| t["evidence"]["hash"] == hash);
         match (candidate, task, mark, why) {
             (Some(c), _, "promise" | "not", _) => {
-                marks[hash] =
-                    json!({"mark": mark, "sentence": c["sentence"], "source": c["source"]});
+                let mut m = json!({"mark": mark, "sentence": c["sentence"], "source": c["source"]});
                 if let Some(why) = why {
-                    marks[hash]["why"] = why.into();
+                    m["why"] = why.into();
                 }
+                marks.insert(hash.into(), m);
             }
             (_, Some(t), "not", Some(why)) if !why.trim().is_empty() => {
-                marks[hash] = json!({"mark": mark, "why": why, "kind": t["kind"], "summary": t["summary"]});
+                marks.insert(
+                    hash.into(),
+                    json!({"mark": mark, "why": why, "kind": t["kind"], "summary": t["summary"]}),
+                );
             }
             (_, Some(t), _, _) => faults.push(fault(
                 format!("`{hash}` is a {} task, marked only `not` with its `--why`", t["kind"].as_str().unwrap_or("")),
@@ -403,7 +408,44 @@ fn mark(
     if !faults.is_empty() {
         return Err(faults);
     }
-    host::save(root, MARKS, &marks)
+    // The old file's marks move where no file holds their hash yet; the
+    // new ones are written over any.
+    let file = |hash: &str| format!("{MARKS}/{hash}.json");
+    let old = host::read(root, OLD_MARKS);
+    let moved = old.as_object().into_iter().flatten();
+    let moved = moved.filter(|(hash, _)| !root.join(file(hash)).exists());
+    for (hash, m) in moved.collect::<Vec<_>>().into_iter().chain(&marks) {
+        host::save(root, &file(hash), m)?;
+    }
+    if root.join(OLD_MARKS).exists() {
+        std::fs::remove_file(root.join(OLD_MARKS)).map_err(|e| {
+            vec![fault(
+                format!("cannot remove {OLD_MARKS}: {e}"),
+                format!("remove it: its marks are in {MARKS}/ now"),
+            )]
+        })?;
+    }
+    Ok(())
+}
+
+/// Every mark, by hash: each file of [`MARKS`] over the old [`OLD_MARKS`]
+/// while it exists. The one reader of marks.
+pub fn marks(root: &Path) -> Value {
+    let mut marks = match host::read(root, OLD_MARKS) {
+        Value::Object(m) => m,
+        _ => serde_json::Map::new(),
+    };
+    let files = std::fs::read_dir(root.join(MARKS)).into_iter().flatten();
+    for name in files.flatten().map(|e| e.file_name()) {
+        let name = name.to_string_lossy();
+        if let Some(hash) = name.strip_suffix(".json") {
+            let m = host::read(root, &format!("{MARKS}/{name}"));
+            if m.is_object() {
+                marks.insert(hash.into(), m);
+            }
+        }
+    }
+    Value::Object(marks)
 }
 
 /// The `model-owed` task, marked or not: in a repo with no `[[model]]`, the
@@ -512,7 +554,7 @@ pub fn tasks(root: &Path, config: &Config) -> Result<Vec<Value>, Vec<Value>> {
             "accept": "truefit promise",
         }));
     }
-    let marks = host::read(root, MARKS);
+    let marks = marks(root);
     tasks.extend(
         model_owed(config)
             .filter(|t| marks[t["evidence"]["hash"].as_str().unwrap_or("")]["mark"] != "not"),

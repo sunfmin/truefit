@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 3515,
-      "test_lines": 3124,
-      "tests": 75,
+      "prod_lines": 3847,
+      "test_lines": 3406,
+      "tests": 78,
       "failures": 0,
       "test_seconds": 0.012,
-      "covered_lines": 2788,
+      "covered_lines": 3052,
       "uncovered_lines": 0
     }
   },
@@ -149,30 +149,10 @@
       "reason": "Deep enough. Its interface is what config, main, next, kept, history, sim and model need of a promise and no more: the [promises] and [[promise]] declarations (Sources, Promise with checks()), their faults, run, tasks, MARKS and same_name; each caller uses one or two. Behind it is the policy of what a promise is to truefit: the check ladder, the concurrent rule needing sim and model, status (kept/unchecked/unreached/unbacked/checked) from sim, model, contract and kept, the candidate sentences in English, Chinese and Japanese, their marks, and the tasks next lists. The 360 lines are that policy and its agent-facing prose. It was already cut where it had a separable concept: prose (sentences, words, hash) and kept (a kept promise's end and grace) live in their own modules. Promise's kept_* fields are pub only for kept.rs, and a nested Kept struct would need serde(flatten), which deny_unknown_fields refuses. The one unit test reaches nothing private but the word lists, against prose::has_any. The 19 commits are features (CJK candidates, kept ends, unbacked models) and the splits themselves, not churn of one seam."
     }
   ],
-  "kept_spans": [
-    {
-      "suite": "rust",
-      "file": "src/model.rs",
-      "start": 573,
-      "end": 577,
-      "function": "check_trace (closure)",
-      "hash": "63299962de7a9e30",
-      "reason": "The fault for a failed write of the trace's module into the scratch directory check_trace just made: only the host fails it (disk full, temp dir removed mid-run); no fast test can make a fresh directory unwritable without injecting the filesystem, and reaching check_trace at all needs the installed TLC jar; dropping the fault would leave a panic or a lost error."
-    },
-    {
-      "suite": "rust",
-      "file": "src/model.rs",
-      "start": 588,
-      "end": 589,
-      "function": "check_trace (closure)",
-      "hash": "7abeb7627b60fd45",
-      "reason": "A trace check's TLC run killed at the model's limit (exit none) answers 'timed out' with TLC's output tail; reaching it needs check_trace's real java process running past a limit of at least 1 s (the model-level case is a_model_past_its_limit_is_timed_out, a kept slow test), so no fast test can reach it, and dropping it would misreport a killed run as 'broken'."
-    }
-  ],
   "measured": {
     "rust": {
-      "uncovered_lines": 9,
-      "test_seconds": 21.568
+      "uncovered_lines": 36,
+      "test_seconds": 26.239
     }
   }
 }

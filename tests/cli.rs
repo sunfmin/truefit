@@ -1554,7 +1554,7 @@ fn a_counterexample_beyond_the_committed_config_is_kept_rerun_and_asked_for_unti
         r["last"].clone()
     };
     assert_eq!(last(&dir)["error"], "Invariant Small is violated.");
-    std::fs::remove_file(dir.join(".truefit/promises.json")).unwrap();
+    std::fs::remove_dir_all(dir.join(".truefit/marks")).unwrap();
     // Fixed in the design, it passes, and next asks for nothing.
     std::fs::write(dir.join("Count.tla"), spec("x < 3 /\\")).unwrap();
     let (code, out) = truefit_c1_in(&dir, &["model"]);
@@ -2072,9 +2072,9 @@ fn promises_are_checked_and_reached_unreached_unchecked_or_kept() {
         &dir,
         &["promise", "--mark", &hash, "not", "--why", "a description"],
     );
-    let marks = std::fs::read_to_string(dir.join(".truefit/promises.json")).unwrap();
-    let marks: Value = serde_json::from_str(&marks).unwrap();
-    assert_eq!(marks[&hash]["why"], "a description", "{marks:#}");
+    let mark = std::fs::read_to_string(dir.join(format!(".truefit/marks/{hash}.json"))).unwrap();
+    let mark: Value = serde_json::from_str(&mark).unwrap();
+    assert_eq!(mark["why"], "a description", "{mark:#}");
     assert_eq!(
         out["candidates"]["unmarked"],
         serde_json::json!([]),
@@ -2492,8 +2492,8 @@ fn a_file_fixed_twice_is_owed_a_promise_until_a_check_covers_it_or_it_is_marked_
         ],
     );
     assert_eq!(code, Some(0));
-    let marks = std::fs::read_to_string(dir.join(".truefit/promises.json")).unwrap();
-    assert!(marks.contains("two slips, no promise"), "{marks}");
+    let mark = std::fs::read_to_string(dir.join(format!(".truefit/marks/{hash}.json"))).unwrap();
+    assert!(mark.contains("two slips, no promise"), "{mark}");
     let (_, out) = truefit_in(&dir, &["next"]);
     assert_eq!(out["task"], Value::Null, "{out:#}");
     // A commit that is no fix asks nothing; a new fix asks again; a promise
@@ -3269,4 +3269,75 @@ fn a_repo_whose_concurrent_promises_have_cheaper_checks_and_no_model_owes_one() 
     )
     .unwrap();
     assert_eq!(owed(&dir), None);
+}
+
+#[test]
+fn marks_on_two_branches_merge_without_conflict_and_the_old_file_is_read_then_moved() {
+    let dir = config("marks-merge", "");
+    // Hashes of neighbouring sentences: in one file of every mark, sorted by
+    // hash, two branches marking them would touch neighbouring lines.
+    std::fs::write(
+        dir.join("README.md"),
+        "It never forgets.\n\nIt always answers.\n\nIt only reads.\n",
+    )
+    .unwrap();
+    let git = |args: &[&str]| {
+        let out = Command::new("git")
+            .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+            .args(args)
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "git {args:?}: {out:?}");
+    };
+    let (_, out) = truefit_in(&dir, &["promise"]);
+    let unmarked = out["candidates"]["unmarked"].as_array().unwrap().clone();
+    assert_eq!(unmarked.len(), 3, "{out:#}");
+    let hash = |i: usize| unmarked[i]["hash"].as_str().unwrap().to_string();
+    let (a, b, c) = (hash(0), hash(1), hash(2));
+
+    // An old repo: its marks all in .truefit/promises.json. It is read.
+    let old = serde_json::json!({ &a: {"mark": "not", "sentence": "It never forgets.", "source": "README.md:1"} });
+    std::fs::create_dir_all(dir.join(".truefit")).unwrap();
+    std::fs::write(dir.join(".truefit/promises.json"), format!("{old:#}\n")).unwrap();
+    let (_, out) = truefit_in(&dir, &["promise"]);
+    assert_eq!(
+        out["candidates"]["unmarked"].as_array().unwrap().len(),
+        2,
+        "{out:#}"
+    );
+    git(&["init", "-q", "-b", "main"]);
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "base"]);
+
+    // Two branches each mark one sentence; the first write moves the old file.
+    git(&["checkout", "-qb", "one"]);
+    let (code, _) = truefit_in(&dir, &["promise", "--mark", &b, "not"]);
+    assert_eq!(code, Some(1));
+    assert!(!dir.join(".truefit/promises.json").exists());
+    for h in [&a, &b] {
+        let m: Value = serde_json::from_slice(
+            &std::fs::read(dir.join(format!(".truefit/marks/{h}.json"))).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(m["mark"], "not", "{h}: {m:#}");
+    }
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "one"]);
+    git(&["checkout", "-q", "main"]);
+    git(&["checkout", "-qb", "two"]);
+    let (code, _) = truefit_in(&dir, &["promise", "--mark", &c, "not"]);
+    assert_eq!(code, Some(1));
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "two"]);
+    git(&["merge", "-q", "--no-edit", "one"]);
+
+    let (code, out) = truefit_in(&dir, &["promise"]);
+    assert_eq!(code, Some(0), "{out:#}");
+    assert_eq!(
+        out["candidates"]["unmarked"],
+        serde_json::json!([]),
+        "{out:#}"
+    );
+    assert!(!dir.join(".truefit/promises.json").exists());
 }

@@ -1,0 +1,22 @@
+{
+  "tree": "f73501013fead5ad2b6728ce57a88d68916dbe2e+d1fba762150c532c",
+  "picker": "codex:01a23a8e-4fc7-7242-ba83-f83e7d74d1a9:default",
+  "author": "claude-code:1053335b-31a3-520b-a33a-f42f6aed4bbb:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/promise.rs:416:42: delete ! in mark",
+        "why": "The merge test migrates into an empty marks directory, so this probes the untested case where migration must preserve an existing per-hash mark over a conflicting legacy mark.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/promise.rs:388:47: replace match guard !why.trim().is_empty() with true in mark",
+        "why": "The shown task-marking test supplies a substantive reason, leaving whitespace-only reasons as a boundary where the remaining tests may miss an invalid mark being accepted.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 48
+}

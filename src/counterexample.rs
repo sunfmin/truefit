@@ -7,7 +7,6 @@
 use crate::date;
 use crate::host;
 use crate::model::Model;
-use crate::promise::MARKS;
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -121,7 +120,7 @@ pub fn rerun(root: &Path, k: &Kept, r: &Value) -> Result<Value, Vec<Value>> {
             report[f] = v.clone();
         }
     }
-    let mark = &host::read(root, MARKS)[&k.hash];
+    let mark = &crate::promise::marks(root)[&k.hash];
     if mark["mark"] == "not" {
         report["mark"] = "not".into();
         report["why"] = mark["why"].clone();
@@ -155,7 +154,7 @@ pub fn found(root: &Path, models: &[Model]) -> Vec<Value> {
 
 /// The tasks of `found` that no `not` mark answers.
 pub fn tasks(root: &Path, models: &[Model]) -> Vec<Value> {
-    let marks = host::read(root, MARKS);
+    let marks = crate::promise::marks(root);
     let mut tasks = found(root, models);
     tasks.retain(|t| marks[t["evidence"]["hash"].as_str().unwrap_or("")]["mark"] != "not");
     tasks

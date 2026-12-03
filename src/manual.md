@@ -23,6 +23,18 @@ part says which, and `next` says what to do. Exit 2: the command could not
 finish; it prints `{"error": [{"fault": "...", "fix": "..."}, ...]}`, every
 fault it found with what fixes it. Do every fix, then run it again.
 
+## Its files
+
+Everything truefit keeps is under `.truefit/`, committed. Two of its records
+are rewritten whole by a command any host reruns from the repo, so on a
+merge conflict take either side and rerun the command (a repo's
+`[gate] regenerated` lists them): `.truefit/models/*.json` (`truefit
+model`) and `.truefit/sim.reached.json` (`truefit sim`). The rest are
+written once, or by hand, and are merged as they are: the marks, one file
+each in `.truefit/marks/<hash>.json`, so two branches marking different
+hashes never touch one file; kept seeds, counterexamples, traces, and a
+contract's records of real runs.
+
 ## `truefit contract`
 
 Each declared stand-in and its real program answer the same cases alike.
@@ -463,9 +475,11 @@ one", "within N seconds"); one no check keeps can break unseen.
   `。`, `！` or `？`, and at a hard line break. A
   candidate that holds a registered promise's `says` is that promise.
 - `truefit promise --mark <hash> <promise|not> [<hash> <mark>]...
-  [--why <reason>]`: marks candidates, kept in `.truefit/promises.json` by
-  the sentence's hash, so one marked is not asked again; a sentence that
-  changes has a new hash and is asked again. Commit it. A `fixed-often`,
+  [--why <reason>]`: marks candidates, each kept in `.truefit/marks/<hash>.json`
+  by the sentence's hash (`mark`, `sentence`, `source`, `why`), so one
+  marked is not asked again; marks in the old `.truefit/promises.json` are
+  read while it exists and moved there by the first `--mark`; a sentence that
+  changes has a new hash and is asked again. Commit them. A `fixed-often`,
   `failing-seed-promise`, `counterexample` or `model-owed` task of
   `truefit next` is marked by its evidence's `hash`, only `not`, and with
   its `--why`; a `fixed-often` one is asked again when a new fix changes

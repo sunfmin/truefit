@@ -16,7 +16,7 @@ const FIX: &str = "fix, fixes, fixed, fixing, bug, bugs, race, races, racy, dupl
 /// The tasks the history owes that no `not` mark answers, and notes on
 /// what was not looked for.
 pub fn tasks(root: &Path, config: &Config) -> (Vec<Value>, Vec<String>) {
-    let marks = host::read(root, MARKS);
+    let marks = crate::promise::marks(root);
     let (mut owed, mut notes) = found(root, config);
     owed.retain(|t| marks[t["evidence"]["hash"].as_str().unwrap_or("")]["mark"] != "not");
     // Only a model's `covers` or the simulation's code can cover a file:
@@ -237,6 +237,7 @@ mod tests {
             "a/test/b.rs",
             ".github/a.rs",
             ".truefit/promises.json",
+            ".truefit/marks/05179d17e41d.json",
             "README.md",
             "Cargo.lock",
             "truefit.toml",
