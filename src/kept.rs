@@ -1,8 +1,11 @@
-//! A `kept` promise's end. A promise is kept without a check only while the
+//! A reason's end. A promise is kept without a check only while the
 //! reason it gives still holds: until a date, while no file of a path
 //! exists, until an issue closes, or (`kept_forever`) for good. A `kept`
 //! with none of these is warned for `GRACE_DAYS` after its line last
-//! changed, then reported `unchecked`.
+//! changed, then reported `unchecked`. So is a concurrent promise's `why`
+//! for a check cheaper than `sim` and `model`: until a date or an issue
+//! (`why_until`), or for good (`why_forever`); with neither, it holds
+//! `[promises] why_grace_days` after the promise's registration.
 
 use crate::config::CONFIG;
 use crate::date;
@@ -19,7 +22,7 @@ const ENDS: &str = "kept_until = \"<YYYY-MM-DD>\", kept_while_absent = [\"<a pat
 
 /// What is wrong in a promise's `kept` and its end.
 pub fn faults(p: &Promise) -> Vec<Value> {
-    let n = &p.name;
+    let n = p.name.get_ref();
     let mut faults = Vec::new();
     let has_end = has_end(p);
     match &p.kept {
@@ -69,11 +72,8 @@ pub fn judge(root: &Path, p: &Promise, reason: &str, report: &mut Value) -> (&'s
     let today = date::days(&date::today()).unwrap_or(0);
     let ended = |end: String| format!("its `kept` ended: {end}; it was kept because: {reason}");
     if let Some(d) = &p.kept_until {
-        if today > date::days(d).unwrap_or(0) {
-            return (
-                "unchecked",
-                ended(format!("kept until {d}, which has passed")),
-            );
+        if let Some(how) = passed(root, d, report) {
+            return ("unchecked", ended(format!("kept until {how}")));
         }
         report["until"] = d.as_str().into();
     }
@@ -82,12 +82,12 @@ pub fn judge(root: &Path, p: &Promise, reason: &str, report: &mut Value) -> (&'s
             return ("unchecked", ended(format!("{f} exists (`{glob}`)")));
         }
     }
-    if let Some(i) = &p.kept_until_issue {
-        match closed(root, i) {
-            Ok(true) => return ("unchecked", ended(format!("{i} is closed"))),
-            Ok(false) => {}
-            Err(e) => report["note"] = format!("{e}: whether {i} is closed is not read").into(),
-        }
+    if let Some(how) = p
+        .kept_until_issue
+        .as_ref()
+        .and_then(|i| passed(root, i, report))
+    {
+        return ("unchecked", ended(how));
     }
     if has_end(p) || p.kept_forever {
         return ("kept", reason.into());
@@ -116,6 +116,101 @@ pub fn judge(root: &Path, p: &Promise, reason: &str, report: &mut Value) -> (&'s
         (Some(day), Some(last)) => {
             report["warning"] = format!("kept with no end: from {} ({GRACE_DAYS} days after its line last changed, {}) it is reported unchecked: give it the end its reason names, `suggest`'s or another ({ENDS})", date::civil(last + 1), date::civil(day)).into();
             ("kept", reason.into())
+        }
+    }
+}
+
+/// What is wrong in a concurrent promise's `why` and its end.
+pub fn why_faults(p: &Promise) -> Vec<Value> {
+    let n = p.name.get_ref();
+    let why = p.why.as_deref().unwrap_or("").trim();
+    let mut faults = Vec::new();
+    if why.is_empty() && (p.why_until.is_some() || p.why_forever) {
+        faults.push(fault(
+            format!("promise `{n}`: an end of `why` with no `why`"),
+            "say in `why` the reason for its cheaper check, or remove the end",
+        ));
+    }
+    if p.why_until.is_some() && p.why_forever {
+        faults.push(fault(
+            format!("promise `{n}` has both why_until and why_forever"),
+            "hold its `why` until a date or an issue, or forever: not both",
+        ));
+    }
+    if let Some(u) = &p.why_until
+        && date::days(u).is_none()
+        && issue(u).is_none()
+    {
+        faults.push(fault(
+            format!("promise `{n}`: why_until \"{u}\" is no date and no issue"),
+            "write the date its reason stops holding as YYYY-MM-DD, or the issue that ends it as <checkout>#<n>",
+        ));
+    }
+    faults
+}
+
+/// Why a concurrent promise held by a check cheaper than `sim` and `model`
+/// is `unchecked`, or None while its `why` holds: forever, until its
+/// `why_until`, or within `grace` days of its registration (its `name`
+/// line's last change, as git blame says), writing a `warning` then.
+pub fn why_ended(root: &Path, p: &Promise, grace: u64, report: &mut Value) -> Option<String> {
+    let needs = "it is about what runs at once or in an order the system does not choose: it needs both `sim` and `model`";
+    let Some(why) = p.why.as_deref().filter(|w| !w.trim().is_empty()) else {
+        return Some(format!("{needs}, or a `why` for a cheaper check"));
+    };
+    if p.why_forever {
+        return None;
+    }
+    if let Some(u) = &p.why_until {
+        report["why_until"] = u.as_str().into();
+        let how = passed(root, u, report)?;
+        return Some(format!(
+            "{needs}; its `why` for a cheaper check ended: why_until {how}; it was: {why}"
+        ));
+    }
+    let today = date::days(&date::today()).unwrap_or(0);
+    let registered = changed(root, p.name.span());
+    let ends = "`why_until = \"<YYYY-MM-DD | checkout#n>\"` the day or issue a model or sim will exist by, or `why_forever = true` with a `why` that says why no order can break it (one step at a time under a lock, a single thread)";
+    match registered
+        .map(|day| day + grace)
+        .filter(|last| today <= *last)
+    {
+        Some(last) => {
+            report["warning"] = format!("a `why` with no end: from {} ({grace} days after its registration) it is reported unchecked: give it {ends}; that no sim or model exists yet is no reason", date::civil(last + 1)).into();
+            None
+        }
+        None => {
+            let since = registered.map_or(
+                format!(
+                    "no git history dates its registration in {CONFIG}, so no grace can be counted"
+                ),
+                |day| {
+                    format!(
+                        "it was registered on {}, over {grace} days ago",
+                        date::civil(day)
+                    )
+                },
+            );
+            Some(format!(
+                "{needs}; its `why` has no end, and {since}: give it {ends}; that no sim or model exists yet is no reason; it was: {why}"
+            ))
+        }
+    }
+}
+
+/// How an end, a date or an issue, has passed (`<date>, which has passed`,
+/// `<issue> is closed`), or None while it holds; an issue whose state cannot
+/// be read holds, with a `note` in `report`.
+fn passed(root: &Path, end: &str, report: &mut Value) -> Option<String> {
+    if let Some(d) = date::days(end) {
+        let today = date::days(&date::today()).unwrap_or(0);
+        return (today > d).then(|| format!("{end}, which has passed"));
+    }
+    match closed(root, end) {
+        Ok(closed) => closed.then(|| format!("{end} is closed")),
+        Err(e) => {
+            report["note"] = format!("{e}: whether {end} is closed is not read").into();
+            None
         }
     }
 }

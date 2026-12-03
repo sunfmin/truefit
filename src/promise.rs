@@ -41,6 +41,7 @@ pub struct Sources {
     pub fixed_often: usize,
     tests: Option<String>,
     tests_limit: u64,
+    pub why_grace_days: u64,
 }
 
 impl Default for Sources {
@@ -53,6 +54,7 @@ impl Default for Sources {
             fixed_often: 3,
             tests: None,
             tests_limit: 120,
+            why_grace_days: 30,
         }
     }
 }
@@ -61,7 +63,8 @@ impl Default for Sources {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Promise {
-    pub name: String,
+    /// Its span dates its registration: its line's last change.
+    pub name: toml::Spanned<String>,
     says: String,
     source: String,
     #[serde(default)]
@@ -73,8 +76,10 @@ pub struct Promise {
     pub kept_until_issue: Option<String>,
     #[serde(default)]
     pub kept_forever: bool,
+    pub why: Option<String>,
+    pub why_until: Option<String>,
     #[serde(default)]
-    why: Option<String>,
+    pub why_forever: bool,
     #[serde(default)]
     concurrent: bool,
 }
@@ -93,6 +98,13 @@ impl Promise {
     fn concurrent(&self) -> bool {
         self.concurrent || has_any(&self.says, CONCURRENT)
     }
+
+    /// Whether it is of the concurrent kind and checked by less than both
+    /// `sim` and `model`.
+    fn cheaper(&self) -> bool {
+        let has = |rung: &str| self.checks().iter().any(|(r, _)| *r == rung);
+        self.concurrent() && !(has("sim") && has("model"))
+    }
 }
 
 /// What is wrong in the `[[promise]]` declarations.
@@ -105,8 +117,8 @@ pub fn faults(config: &Config) -> Vec<Value> {
         ));
     }
     for (i, p) in config.promise.iter().enumerate() {
-        let n = &p.name;
-        if config.promise[..i].iter().any(|q| &q.name == n) {
+        let n = p.name.get_ref();
+        if config.promise[..i].iter().any(|q| q.name.get_ref() == n) {
             faults.push(fault(
                 format!("promise `{n}` is declared twice"),
                 "give each [[promise]] its own name: its invariant's",
@@ -119,6 +131,7 @@ pub fn faults(config: &Config) -> Vec<Value> {
             ));
         }
         faults.extend(crate::kept::faults(p));
+        faults.extend(crate::kept::why_faults(p));
         for (rung, arg) in p.checks() {
             let known = match rung {
                 "test" => arg.is_empty() || crate::suite::names(arg).all(|n| !n.is_empty()),
@@ -145,6 +158,7 @@ pub fn run(root: &Path, marks: &[&str], why: Option<&str>) -> Result<(Value, boo
     if !marks.is_empty() {
         let mut owed = crate::history::found(root, &config).0;
         owed.extend(crate::counterexample::found(root, &config.model));
+        owed.extend(model_owed(&config));
         mark(root, &found, &owed, marks, why)?;
     }
     let listed = listing(root, &config)?;
@@ -169,11 +183,8 @@ pub fn run(root: &Path, marks: &[&str], why: Option<&str>) -> Result<(Value, boo
         next.push("mark each `unmarked` candidate: `truefit promise --mark <hash> promise|not`; register each marked promise as a [[promise]]");
     }
     let ok = next.is_empty();
-    if promises
-        .iter()
-        .any(|p| p["status"] == "kept" && p["warning"].is_string())
-    {
-        next.push("give each `kept` promise with no end (`warning`) the end its reason names, before its grace runs out, as its `warning` and `suggest` say");
+    if promises.iter().any(|p| p["warning"].is_string()) {
+        next.push("give each promise with a `warning` its end before its grace runs out: a `kept` the end its reason names (`suggest`), a concurrent promise's `why` its `why_until` or `why_forever`");
     }
     if failing("unnamed") > 0 {
         next.push("name the test that keeps each `unnamed` promise in its check, `test <name>`, as `[promises] tests` lists it (`truefit next`: `name-tests`)");
@@ -218,18 +229,18 @@ fn status<'p>(
     listed: Option<&str>,
 ) -> (Value, Vec<(&'p str, String)>) {
     let checks = p.checks();
-    let has = |rung: &str| checks.iter().any(|(r, _)| *r == rung);
     let mut report = json!({"name": p.name, "says": p.says, "source": p.source, "check": p.check});
     let mut models = Vec::new();
     let (status, why) = if let Some(kept) = &p.kept {
         crate::kept::judge(root, p, kept.get_ref(), &mut report)
     } else if p.check.is_empty() {
         ("unchecked", "no check keeps it, and it is not kept".into())
-    } else if p.concurrent()
-        && !(has("sim") && has("model"))
-        && p.why.as_deref().is_none_or(|w| w.trim().is_empty())
+    } else if let Some(why) = p
+        .cheaper()
+        .then(|| crate::kept::why_ended(root, p, config.promises.why_grace_days, &mut report))
+        .flatten()
     {
-        ("unchecked", "it is about what runs at once or in an order the system does not choose: it needs both `sim` and `model`, or a `why` for a cheaper check".into())
+        ("unchecked", why)
     } else if let Some(why) = checks
         .iter()
         .filter(|&&(rung, arg)| rung == "test" && !arg.is_empty())
@@ -240,8 +251,8 @@ fn status<'p>(
         let unreached: Vec<String> = checks
             .iter()
             .filter_map(|&(rung, arg)| match rung {
-                "sim" => crate::sim::unreached(root, &p.name, config.contract.fresh_days),
-                "model" => crate::model::unreached(root, &config.model, arg, &p.name),
+                "sim" => crate::sim::unreached(root, p.name.get_ref(), config.contract.fresh_days),
+                "model" => crate::model::unreached(root, &config.model, arg, p.name.get_ref()),
                 // A failure the promise is about cannot be reached through a stand-in that only succeeds.
                 "contract" => config
                     .standin
@@ -259,7 +270,10 @@ fn status<'p>(
             .iter()
             .filter(|(rung, _)| *rung == "model")
             .filter_map(|&(_, m)| {
-                Some((m, crate::model::unbacked(root, &config.model, m, &p.name)?))
+                Some((
+                    m,
+                    crate::model::unbacked(root, &config.model, m, p.name.get_ref())?,
+                ))
             })
             .collect();
         match (unreached.is_empty(), unbacked.is_empty()) {
@@ -392,8 +406,34 @@ fn mark(
     host::save(root, MARKS, &marks)
 }
 
+/// The `model-owed` task, marked or not: in a repo with no `[[model]]`, the
+/// concurrent promises held by a check cheaper than `sim` and `model`, but
+/// for those whose `why` says no order can break them (`why_forever`);
+/// keyed by the hash of their names, so a new one asks again.
+fn model_owed(config: &Config) -> Option<Value> {
+    let mut names: Vec<&str> = config
+        .promise
+        .iter()
+        .filter(|p| p.kept.is_none() && !p.check.is_empty() && !p.why_forever && p.cheaper())
+        .map(|p| p.name.get_ref().as_str())
+        .collect();
+    if !config.model.is_empty() || names.is_empty() {
+        return None;
+    }
+    names.sort_unstable();
+    let hash = hash(&format!("model-owed {}", names.join(" ")));
+    Some(json!({
+        "kind": "model-owed",
+        "summary": format!("{} promises of what runs at once or out of order are held by cheaper checks, and the repo has no model: {}", names.len(), names.join(", ")),
+        "files": [CONFIG],
+        "evidence": {"promises": names, "hash": hash},
+        "steps": format!("Each promise in `evidence` is about an order the system does not choose (`truefit --help`, \"What to model\"), and no model checks it. Write the smallest model of the order they are about: one action per indivisible step, the faults as actions of their own, the promises as invariants by their names (pstack's `/create-formal-verification-skill` writes one, where it is installed). Declare it as a [[model]] in {CONFIG}, give each promise `check` `sim` and `model <name>` (or keep its cheaper check with a `why` that ends), and back it (`truefit next`: `unbacked-model`). When no order can break any of them (each step runs alone under one lock, a single thread), mark the task: `truefit promise --mark {hash} not --why \"<why no order can break any of them>\"`; it is asked again when a new promise of the kind is registered. Commit {CONFIG} and {MARKS}."),
+        "accept": "truefit promise",
+    }))
+}
+
 /// The `unregistered-promise`, `unchecked-promise`, `unreached-promise`,
-/// `unbacked-model` and `name-tests` tasks.
+/// `unbacked-model`, `name-tests` and `model-owed` tasks.
 pub fn tasks(root: &Path, config: &Config) -> Result<Vec<Value>, Vec<Value>> {
     let listed = listing(root, config)?;
     let mut tasks = Vec::new();
@@ -430,20 +470,20 @@ pub fn tasks(root: &Path, config: &Config) -> Result<Vec<Value>, Vec<Value>> {
         };
         let steps = if kind == "unchecked-promise" {
             format!(
-                "Give promise `{}` its checks in {CONFIG}, from the cheapest rung that keeps it: `test`, `contract <stand-in>`, `sim`, `model <model>`. One about what runs at once or in an order the system does not choose (`truefit --help`, what to model) needs `sim` and `model`: write the simulation's check and the model's invariant by its name; a cheaper check needs its reason in `why`. One no check can keep yet is `kept = \"<why>\"` with the end its reason names (`kept_until`, `kept_while_absent`, `kept_until_issue`), or `kept_forever = true` when no check can ever exist. One whose `kept` ended (its `why` says how) needs its check now; give it a new end only when its reason still holds. One whose `test <name>` the suite does not list (`why`) needs that test, or its check the name the test has now; declare `[promises] tests` where none lists the suite.",
-                p.name
+                "Give promise `{}` its checks in {CONFIG}, from the cheapest rung that keeps it: `test`, `contract <stand-in>`, `sim`, `model <model>`. One about what runs at once or in an order the system does not choose (`truefit --help`, what to model) needs `sim` and `model`: write the simulation's check and the model's invariant by its name; a cheaper check needs its reason in `why`, with its end (`why_until`, or `why_forever` where no order can break it): that no sim or model exists yet is no reason. One no check can keep yet is `kept = \"<why>\"` with the end its reason names (`kept_until`, `kept_while_absent`, `kept_until_issue`), or `kept_forever = true` when no check can ever exist. One whose `kept` ended (its `why` says how) needs its check now; give it a new end only when its reason still holds. One whose `test <name>` the suite does not list (`why`) needs that test, or its check the name the test has now; declare `[promises] tests` where none lists the suite.",
+                p.name.get_ref()
             )
         } else {
             format!(
                 "Make each check `why` names reach promise `{}`: the simulation checks it by that name in a step's `checked` (in a state it is about; run `truefit sim`), the model's config checks an invariant of that name. Then run the accept command.",
-                p.name
+                p.name.get_ref()
             )
         };
         tasks.push(json!({
             "kind": kind,
             "summary": match kind {
-                "unchecked-promise" => format!("give {} its check: {}", p.name, s["why"].as_str().unwrap_or("")),
-                _ => format!("promise {}: {}", p.name, s["why"].as_str().unwrap_or("")),
+                "unchecked-promise" => format!("give {} its check: {}", p.name.get_ref(), s["why"].as_str().unwrap_or("")),
+                _ => format!("promise {}: {}", p.name.get_ref(), s["why"].as_str().unwrap_or("")),
             },
             "files": [CONFIG, p.source.split(':').next().unwrap_or("")],
             "evidence": s,
@@ -472,6 +512,11 @@ pub fn tasks(root: &Path, config: &Config) -> Result<Vec<Value>, Vec<Value>> {
             "accept": "truefit promise",
         }));
     }
+    let marks = host::read(root, MARKS);
+    tasks.extend(
+        model_owed(config)
+            .filter(|t| marks[t["evidence"]["hash"].as_str().unwrap_or("")]["mark"] != "not"),
+    );
     Ok(tasks)
 }
 

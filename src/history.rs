@@ -189,7 +189,11 @@ fn fixed_often(root: &Path, config: &Config) -> Option<Vec<Value>> {
 fn failing_seeds(root: &Path, config: &Config) -> Vec<Value> {
     let mut by: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (seed, inv) in crate::sim::failing(root) {
-        if !config.promise.iter().any(|p| same_name(&p.name, &inv)) {
+        if !config
+            .promise
+            .iter()
+            .any(|p| same_name(p.name.get_ref(), &inv))
+        {
             by.entry(inv).or_default().push(seed);
         }
     }

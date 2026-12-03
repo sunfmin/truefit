@@ -2052,6 +2052,9 @@ fn a_promise_of_what_runs_at_once_needs_sim_and_model_or_a_reason() {
         )
     };
     let dir = config("promise-concurrent", &promise(""));
+    let _ = std::fs::remove_dir_all(dir.join(".git"));
+    // Registered today: its `why` is within its grace.
+    commit_on(&dir, &utc_day(0));
     let (code, out) = truefit_in(&dir, &["promise"]);
     assert_eq!(code, Some(1), "{out:#}");
     assert_eq!(out["promises"][0]["status"], "unchecked");
@@ -3008,4 +3011,177 @@ name = "c"
         out["standins"][1]["version"],
         "`./hang version` timed out after 1 s"
     );
+}
+
+/// A concurrent promise held by a named test, with a bare `why` and `extra`.
+fn cheaper(name: &str, extra: &str) -> String {
+    format!(
+        "[[promise]]\nname = \"{name}\"\nsays = \"A message lost in a crash is delivered again ({name}).\"\nsource = \"SPEC.md:1\"\ncheck = [\"test {name}\"]\nwhy = \"its test drives every crash point\"\n{extra}"
+    )
+}
+
+/// `[promises]` whose suite lists the tests `names`.
+fn listing(names: &str) -> String {
+    format!("[promises]\nsources = []\ntests = \"printf '{names}'\"\n")
+}
+
+#[test]
+fn a_concurrent_promises_why_holds_for_its_grace_from_registration_then_needs_an_end() {
+    let today = utc_day(0);
+    for (ago, extra, status) in [
+        (0, "", "checked"),
+        (30, "", "checked"),
+        (31, "", "unchecked"),
+        (400, "why_forever = true\n", "checked"),
+        (400, "why_until = \"2999-01-01\"\n", "checked"),
+        (400, &format!("why_until = \"{today}\"\n")[..], "checked"),
+        (400, "why_until = \"2000-01-01\"\n", "unchecked"),
+    ] {
+        let dir = config(
+            &format!("why-{ago}-{}", extra.len()),
+            &(listing("redelivered\\n") + &cheaper("redelivered", extra)),
+        );
+        let _ = std::fs::remove_dir_all(dir.join(".git"));
+        commit_on(&dir, &utc_day(ago));
+        let (code, out) = truefit_in(&dir, &["promise"]);
+        let p = &out["promises"][0];
+        assert_eq!(p["status"], status, "{ago} days, {extra:?}: {out:#}");
+        assert_eq!(code, Some(i32::from(status != "checked")), "{out:#}");
+        // A bare `why` is warned while its grace lasts.
+        let warned = extra.is_empty() && status == "checked";
+        assert_eq!(
+            p["warning"].is_string(),
+            warned,
+            "{ago} days, {extra:?}: {out:#}"
+        );
+        assert_eq!(
+            out["next"].as_str().unwrap().contains("`why_until`"),
+            warned,
+            "{ago} days, {extra:?}: {out:#}"
+        );
+    }
+
+    // The grace counts from the promise's registration: a `why` rewritten
+    // since does not move it.
+    let dir = config(
+        "why-rewritten",
+        &(listing("redelivered\\n") + &cheaper("redelivered", "")),
+    );
+    let _ = std::fs::remove_dir_all(dir.join(".git"));
+    commit_on(&dir, "2000-01-01");
+    let toml = std::fs::read_to_string(dir.join("truefit.toml")).unwrap();
+    std::fs::write(
+        dir.join("truefit.toml"),
+        // The lines around its name changed today; its name did not.
+        toml.replace("drives every crash point", "no sim exists yet")
+            .replace("printf 'redelivered", "printf 'other\\nredelivered")
+            .replace("[[promise]]", "[[promise]] # registered"),
+    )
+    .unwrap();
+    let (code, out) = truefit_in(&dir, &["promise"]);
+    assert_eq!(code, Some(1), "{out:#}");
+    assert!(why(&out).contains("registered on 2000-01-01"), "{out:#}");
+    assert!(why(&out).contains("no sim exists yet"), "{out:#}");
+
+    // No history dates its registration: there is no grace to count.
+    let dir = config(
+        "why-nogit",
+        &(listing("redelivered\\n") + &cheaper("redelivered", "")),
+    );
+    let _ = std::fs::remove_dir_all(dir.join(".git"));
+    let (code, out) = truefit_in(&dir, &["promise"]);
+    assert_eq!(code, Some(1), "{out:#}");
+    assert!(why(&out).contains("no git history dates"), "{out:#}");
+}
+
+#[test]
+fn a_why_end_is_declared_rightly_or_exits_2() {
+    let promise = |lines: &str| {
+        format!(
+            "[[promise]]\nname = \"p\"\nsays = \"s\"\nsource = \"f:1\"\ncheck = [\"test\"]\n{lines}"
+        )
+    };
+    for (bad, said) in [
+        ("why_forever = true\n", "no `why`"),
+        ("why = \" \"\nwhy_until = \"2999-01-01\"\n", "no `why`"),
+        (
+            "why = \"w\"\nwhy_until = \"soon\"\n",
+            "no date and no issue",
+        ),
+        (
+            "why = \"w\"\nwhy_until = \"2999-01-01\"\nwhy_forever = true\n",
+            "both",
+        ),
+    ] {
+        let dir = config("why-faults", &promise(bad));
+        let (code, out) = truefit_in(&dir, &["promise"]);
+        assert_eq!(code, Some(2), "{bad}: {out:#}");
+        assert!(
+            out["error"][0]["fault"]
+                .as_str()
+                .unwrap_or("")
+                .contains(said),
+            "{bad}: {out:#}"
+        );
+    }
+}
+
+#[test]
+fn a_repo_whose_concurrent_promises_have_cheaper_checks_and_no_model_owes_one() {
+    let owed = |dir: &Path| {
+        let (_, next) = truefit_in(dir, &["next", "--all"]);
+        let tasks: Vec<Value> = next["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|t| t["kind"] == "model-owed")
+            .cloned()
+            .collect();
+        assert!(tasks.len() <= 1, "{next:#}");
+        tasks.into_iter().next()
+    };
+    let tests = listing("a\\nb\\nc\\n");
+    let dir = config(
+        "model-owed",
+        &(tests.clone() + &cheaper("a", "") + &cheaper("c", "why_forever = true\n")),
+    );
+    let _ = std::fs::remove_dir_all(dir.join(".git"));
+    let _ = std::fs::remove_dir_all(dir.join(".truefit"));
+    commit_on(&dir, &utc_day(0));
+    // One task for the repo; a promise no order can break is not in it.
+    let task = owed(&dir).expect("a model-owed task");
+    assert_eq!(task["evidence"]["promises"], serde_json::json!(["a"]));
+    assert!(
+        task["steps"].as_str().unwrap().contains("What to model"),
+        "{task:#}"
+    );
+    let hash = task["evidence"]["hash"].as_str().unwrap();
+    let (code, out) = truefit_in(
+        &dir,
+        &[
+            "promise",
+            "--mark",
+            hash,
+            "not",
+            "--why",
+            "one tick at a time under a lock",
+        ],
+    );
+    assert_eq!(code, Some(0), "{out:#}");
+    assert_eq!(owed(&dir), None);
+    // A new promise of the kind asks again, for all.
+    std::fs::write(
+        dir.join("truefit.toml"),
+        tests + &cheaper("a", "") + &cheaper("b", "") + &cheaper("c", "why_forever = true\n"),
+    )
+    .unwrap();
+    let task = owed(&dir).expect("asked again");
+    assert_eq!(task["evidence"]["promises"], serde_json::json!(["a", "b"]));
+    // None owed where each says no order can break it.
+    std::fs::write(
+        dir.join("truefit.toml"),
+        listing("a\\n") + &cheaper("a", "why_forever = true\n"),
+    )
+    .unwrap();
+    assert_eq!(owed(&dir), None);
 }

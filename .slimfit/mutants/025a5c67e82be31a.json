@@ -1,0 +1,28 @@
+{
+  "tree": "92a154c196490fcf48b6ac15a485f5a1d7e0e4df+d1fba762150c532c",
+  "picker": "codex:01a23a6b-ea8c-7013-be66-61612521ca4a:default",
+  "author": "claude-code:d820ecc4-e13b-564e-a8ff-d776fe15a1c4:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/promise.rs:104:43: replace && with || in Promise::cheaper",
+        "why": "A concurrent promise with only sim or only model would bypass its why requirement, while the added tests use cheaper checks with neither.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/promise.rs:246:17: delete match arm \"model\" in status",
+        "why": "A model that omits the named invariant could lose its unreached diagnostic, while the separate backing check could still make the command fail.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/history.rs:158:12: delete ! in failing_seeds",
+        "why": "This reverses which seeds prompt registration, and the added tests never check whether an already registered invariant suppresses that task.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 157
+}

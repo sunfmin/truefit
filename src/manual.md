@@ -437,7 +437,8 @@ one", "within N seconds"); one no check keeps can break unseen.
   (each named check reaches it), `unreached` (a named check never reached
   it: `why` names which), `unbacked` (a model reaches it, but is not
   backed: see "A model checks a promise only when it is backed"),
-  `unchecked` (no check, too cheap a one without its reason, a test it
+  `unchecked` (no check, too cheap a one without its reason or past its
+  end: see the ladder, a test it
   names the suite does not list, or a `kept` that ended: see "A promise
   is kept only until its end"), `unnamed` (all else holds, but a bare
   `test` names no test: see the ladder), or `kept` (not
@@ -460,9 +461,10 @@ one", "within N seconds"); one no check keeps can break unseen.
   [--why <reason>]`: marks candidates, kept in `.truefit/promises.json` by
   the sentence's hash, so one marked is not asked again; a sentence that
   changes has a new hash and is asked again. Commit it. A `fixed-often`,
-  `failing-seed-promise` or `counterexample` task of `truefit next` is marked by its evidence's
-  `hash`, only `not`, and with its `--why`; a `fixed-often` one is asked
-  again when a new fix changes its file.
+  `failing-seed-promise`, `counterexample` or `model-owed` task of
+  `truefit next` is marked by its evidence's `hash`, only `not`, and with
+  its `--why`; a `fixed-often` one is asked again when a new fix changes
+  its file.
 
 It exits 0 when every promise is checked, `unnamed` or kept (to an end
 not yet passed, or forever) and every candidate is marked and, if a
@@ -480,6 +482,16 @@ about what runs at once or in an order the system does not choose (what
 to model, above: its words say so, crash, retry, lease, queue, lost,
 twice..., or `concurrent = true`) needs both `sim` and `model`; a cheaper
 check on one, or `kept`, needs its reason (`why`, the `kept` reason).
+
+A `why` is a decision with an end, as a `kept` is: that no simulation or
+model exists yet is the gap, not a reason. Give it `why_until =
+"<YYYY-MM-DD>"` or `"<checkout>#<n>"` (once the date passes or the issue
+closes, as for `kept`, it is `unchecked`), or `why_forever = true` with a
+`why` that says no order can break it (each step runs alone under one
+lock, a single thread). A `why` with neither holds, with a `warning`, for
+`[promises] why_grace_days` (30) after its promise's registration (`git
+blame` of its `name` line; rewriting the `why` does not move it), then is
+`unchecked`; one no git history dates has no grace.
 
 A check is reached, or the promise is `unreached`:
 
@@ -542,6 +554,7 @@ history_days = 180 # how far back `truefit next` reads fixes (the default)
 fixed_often = 3   # fixes in history_days that make a file fixed often (the default)
 tests = "cargo test --workspace -- --list" # prints the suite's tests, one per line
 # (`swift test list`, `go test -list . ./...`); tests_limit = 120: its seconds (default)
+why_grace_days = 30 # how long a concurrent promise's `why` with no end holds (the default)
 
 [[promise]]
 name = "applied-once"     # the invariant's one name: code, simulation, model
@@ -549,6 +562,7 @@ says = "A message is never applied twice." # the sentence, quoted
 source = "SPEC.md:12"     # where the system makes it
 check = ["sim", "model queue"] # any of test <name>[, <name>...], contract <stand-in>, sim, model <name>
 why = ""                  # the reason for a cheaper check on a concurrent one
+# with its end: why_until = "2027-03-01" or "factum#12", or why_forever = true
 # kept = "<why it is not checked>", in place of check, with its end:
 # kept_until = "2027-03-01", kept_while_absent = ["App/**/*.swift"],
 # kept_until_issue = "rollmind#80", or kept_forever = true
@@ -626,6 +640,14 @@ compares models' coverage with git, never running TLC.
   registered promise names: register the promise it breaks (or name the
   invariant as the registered one), so the seed's fix is tied to it; or
   mark it `not` with why.
+- `model-owed`: one for a repo with no `[[model]]` whose concurrent
+  promises are held by checks cheaper than `sim` and `model` (but for
+  `why_forever` ones): `evidence` lists them. Write the smallest model of
+  the order they are about (what to model, above; pstack's
+  `/create-formal-verification-skill` where installed) and check them with
+  it, or mark the task `not` with why no order can break any of them. It
+  is marked by the hash of the promises' names, so a new promise of the
+  kind asks again.
 - `unbacked-model`: a model a promise names that does not back it: no
   passing `truefit model` recorded of its inputs now, no accept trace it
   allows, or no reject trace that breaks the promise (`evidence`: each
