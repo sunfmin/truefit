@@ -1,0 +1,10 @@
+{
+  "tree": "4805a28090f85a76f6cd374c5ee91e6e5a3fe031+d1fba762150c532c",
+  "lines": 140,
+  "serves": "truefit#95",
+  "considered": "git's own funcname machinery (git log -L :fn:file: its span ends at the next funcname line, and Rust methods need a diff=rust attribute the repos lack), so span.rs locates a definition itself; the whole-file rule kept as the fallback; named() reading the summary back from JSON (deleted)",
+  "reviewer": "codex:01a23a77-73b0-7422-a65e-ec240be8c59f:default",
+  "author": "claude-code:ac9b4bcd-a85f-5252-a5fd-f6b1b7754fbc:opus",
+  "cut": "In src/model.rs, build the summary from the matched function names in touched and retain the file path in tasks so you can delete named and the reads back from JSON. In src/span.rs, find the function spans once and filter their start lines against the owner blocks, keeping the full list as the fallback when no span matches an owner.",
+  "answer": "Made both: touched answers the summary's label with its hits (named() and the JSON reads deleted, the redundant fns.is_empty() test with it); spans finds the definitions once and keeps those starting inside an owner block, all of them when none does. Net growth 149 -> 140 lines; what is left is span.rs (names, spans, end, hunks, meets) and touched."
+}
