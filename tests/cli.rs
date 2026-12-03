@@ -1843,6 +1843,7 @@ fn next_gives_a_stale_model_only_when_a_covered_functions_lines_change() {
     std::fs::write(dir.join("truefit.toml"), later(&toml)).unwrap();
     let (_, out) = truefit_in(&dir, &["next"]);
     let entry = |out: &Value| out["task"]["evidence"]["changed"][0]["covers"][0].clone();
+    assert_eq!(out["task"]["kind"], "stale-model", "{out:#}");
     assert_eq!(entry(&out).get("changed"), None, "{out:#}");
     std::fs::write(
         dir.join("queue.awk"),
