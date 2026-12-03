@@ -639,6 +639,7 @@ fn check_trace(
     file: &str,
     against: Against,
 ) -> Result<Value, Vec<Value>> {
+    let start = std::time::Instant::now();
     let records = records(root, file)?;
     let (spec, cfg) = paths(root, m)?;
     let module = spec.file_stem().map_or("".into(), |s| s.to_string_lossy());
@@ -711,28 +712,23 @@ fn check_trace(
         tlc::run(jar, &bounds(root, m), work, &trace_cfg, &trace_tla)
     };
     let t = run(&invariants, &properties)?;
-    let mut seconds = t.seconds;
     let read = t.read;
     let violated = read
         .error
         .as_deref()
         .and_then(|e| e.strip_prefix("Invariant "))
         .and_then(|e| e.strip_suffix(" is violated."));
-    // TLC names no property it finds violated: with several, each is run alone.
+    // TLC names no property it finds violated: each is run alone, to name the first.
     let mut property = None;
     if read.error.as_deref() == Some(TEMPORAL) {
         for p in &properties {
-            let alone = match properties.len() {
-                1 => None,
-                _ => Some(run(&[], std::slice::from_ref(p))?),
-            };
-            seconds += alone.as_ref().map_or(0.0, |a| a.seconds);
-            if alone.is_none_or(|a| a.read.error.as_deref() == Some(TEMPORAL)) {
+            if run(&[], std::slice::from_ref(p))?.read.error.as_deref() == Some(TEMPORAL) {
                 property = Some(p.as_str());
                 break;
             }
         }
     }
+    let seconds = tlc::hundredths(start.elapsed());
     let mut r =
         json!({"file": file, "model": m.name, "records": records.len(), "seconds": seconds});
     if t.exit.is_none() {

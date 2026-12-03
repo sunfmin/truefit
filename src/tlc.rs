@@ -155,7 +155,7 @@ pub fn run(
 
 /// A run's time in seconds, to the hundredth: short enough to read, and a
 /// run under a second is still not 0.
-fn hundredths(d: Duration) -> f64 {
+pub fn hundredths(d: Duration) -> f64 {
     (d.as_secs_f64() * 100.0).round() / 100.0
 }
 
