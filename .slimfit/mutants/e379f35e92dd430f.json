@@ -1,0 +1,27 @@
+{
+  "tree": "10cc810d1a3ce2e6482a80ae070d4a80d7ff9ec5+d1fba762150c532c",
+  "picker": "codex:01a23be8-8c84-7941-8198-0babb0b16950:default",
+  "author": "claude-code:ec57c696-fd5f-5965-9828-edf0b6f1b560:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/span.rs:99:16: replace > with >= in hunks",
+        "why": "The merged test appends a comment, which may leave a bogus old-side range from a zero-count hunk unnoticed when the insertion point lies inside a covered function.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/span.rs:69:25: replace > with >= in end",
+        "why": "The merged fixture may miss a function whose opening line also satisfies the end guard, causing its span to stop before the body.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "tests/cli.rs:1924: next_gives_a_stale_model_only_when_a_covered_functions_lines_change"
+    ]
+  },
+  "added_lines": 0
+}
