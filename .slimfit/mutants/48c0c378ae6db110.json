@@ -1,0 +1,7 @@
+{
+  "tree": "e895969e48e7c6cfb69f1f552b81e2b397cd3490+d1fba762150c532c",
+  "picker": "codex:01a23aa8-1333-78a1-ab75-6ed0054f9b44:default",
+  "author": "claude-code:919f6f8f-8478-5897-84cf-5d3c82f42154:opus",
+  "none": "The CLI test checks both empty configurations and a populated plain run, so every listed mutant changes an asserted result.",
+  "added_lines": 18
+}
