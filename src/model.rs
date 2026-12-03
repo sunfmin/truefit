@@ -885,7 +885,7 @@ fn touched(root: &Path, m: &Model, file: &str, known: bool) -> (Vec<Value>, Stri
         }
     }
     let fns: Vec<String> = fns.into_iter().collect();
-    let label = if whole_file || fns.is_empty() {
+    let label = if whole_file {
         file.to_string()
     } else {
         format!("{file} ({})", fns.join(", "))

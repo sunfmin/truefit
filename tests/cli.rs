@@ -1729,7 +1729,7 @@ fn next_gives_a_stale_model_once_its_covered_code_changes_after_its_commit() {
     let (_, out) = truefit_in(&dir, &["next", "--all"]);
     assert_eq!(but_promises(&out), serde_json::json!({}), "{out:#}");
     let awk = std::fs::read_to_string(dir.join("queue.awk")).unwrap();
-    std::fs::write(dir.join("queue.awk"), awk + "# a change\n").unwrap();
+    std::fs::write(dir.join("queue.awk"), awk.clone() + "# a change\n").unwrap();
     let (_, out) = truefit_in(&dir, &["next"]);
     let task = &out["task"];
     assert_eq!(task["kind"], "stale-model", "{out:#}");
@@ -1739,13 +1739,16 @@ fn next_gives_a_stale_model_once_its_covered_code_changes_after_its_commit() {
     );
     // The two entries that name no function stand for the whole file;
     // applied_once's lines did not change.
+    let covers = |out: &Value| out["task"]["evidence"]["changed"][0]["covers"].clone();
+    assert_eq!(covers(&out).as_array().unwrap().len(), 2, "{out:#}");
+    // Once they do, the file is still named whole in the summary.
+    let inside = awk.replace("return 0", "return 0 # applied twice");
+    std::fs::write(dir.join("queue.awk"), inside).unwrap();
+    let (_, out) = truefit_in(&dir, &["next"]);
+    assert_eq!(covers(&out).as_array().unwrap().len(), 3, "{out:#}");
     assert_eq!(
-        task["evidence"]["changed"][0]["covers"]
-            .as_array()
-            .unwrap()
-            .len(),
-        2,
-        "{out:#}"
+        out["task"]["summary"],
+        format!("model queue: queue.awk changed since {one}")
     );
     assert_eq!(task["accept"], "truefit model queue");
     std::fs::write(dir.join("truefit.toml"), with_commit(&toml, "0000000")).unwrap();
