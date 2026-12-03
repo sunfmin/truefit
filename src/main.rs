@@ -13,6 +13,7 @@ mod next;
 mod promise;
 mod prose;
 mod sim;
+mod suite;
 mod tlc;
 
 use serde_json::json;

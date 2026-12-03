@@ -15,7 +15,7 @@ pub fn run(root: &Path, all: bool) -> Result<Value, Vec<Value>> {
     let (stale, unseen) = crate::model::tasks(root, &config.model);
     tasks.extend(stale);
     notes.extend(unseen);
-    tasks.extend(crate::promise::tasks(root, &config));
+    tasks.extend(crate::promise::tasks(root, &config)?);
     let (owed, unseen) = crate::history::tasks(root, &config);
     tasks.extend(owed);
     notes.extend(unseen);

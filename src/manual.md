@@ -411,8 +411,10 @@ one", "within N seconds"); one no check keeps can break unseen.
   (each named check reaches it), `unreached` (a named check never reached
   it: `why` names which), `unbacked` (a model reaches it, but is not
   backed: see "A model checks a promise only when it is backed"),
-  `unchecked` (no check, too cheap a one without its reason, or a `kept`
-  that ended: see "A promise is kept only until its end"), or `kept` (not
+  `unchecked` (no check, too cheap a one without its reason, a test it
+  names the suite does not list, or a `kept` that ended: see "A promise
+  is kept only until its end"), `unnamed` (all else holds, but a bare
+  `test` names no test: see the ladder), or `kept` (not
   checked, and why, with `until` when it is kept to a date). And `candidates`: the
   sentences of `[promises] sources` with a promise word (never, always, at
   most, exactly once, only, within, every; in Chinese 绝不, 永不, 不会,
@@ -436,15 +438,16 @@ one", "within N seconds"); one no check keeps can break unseen.
   `hash`, only `not`, and with its `--why`; a `fixed-often` one is asked
   again when a new fix changes its file.
 
-It exits 0 when every promise is checked or kept (to an end not yet
-passed, or forever) and every candidate is marked and, if a promise,
-registered; 1 when not. It reads, never runs:
-the last `truefit sim`, the models' configs.
+It exits 0 when every promise is checked, `unnamed` or kept (to an end
+not yet passed, or forever) and every candidate is marked and, if a
+promise, registered; 1 when not. It runs one command, `[promises] tests`,
+when a promise names a test, and otherwise reads: the last `truefit sim`,
+the models' configs.
 
 ### The ladder
 
-A promise's checks, from the cheapest: `test` (a test of the system's
-keeps it), `contract <stand-in>` (it rests on a real program's answers),
+A promise's checks, from the cheapest: `test <name>[, <name>...]` (the
+system's tests by those names keep it), `contract <stand-in>` (it rests on a real program's answers),
 `sim` (the simulation checks it by name), `model <name>` (the model checks
 it). Take the cheapest that can break when the promise does. A promise
 about what runs at once or in an order the system does not choose (what
@@ -463,7 +466,17 @@ A check is reached, or the promise is `unreached`:
 - `contract <stand-in>`: the stand-in declares a fault (or `no_faults` for
   it as it is now): through one that can only succeed, no test reaches the
   failures a promise is about. Its freshness is `truefit contract`'s.
-- `test`: declared; truefit cannot see a test reach it.
+- `test <name>[, <name>...]`: each name is in the suite's listing, the
+  lines `[promises] tests` prints (run in the repo by `sh -c`, killed past
+  `tests_limit` seconds); or the promise is `unchecked`, its `why` naming
+  the test not listed. A line holds a name when it is the name or ends
+  with it after `::`, `/` or `.`, cargo's trailing `: test` aside:
+  `cli::kept_once: test` holds `kept_once`, `Suite.Case/test_two` holds
+  `test_two`. A listing that fails or runs past its bound is a fault (exit
+  2). A bare `test` names no test: the promise is `unnamed`, which does
+  not fail the exit yet, and `truefit next` gives one `name-tests` task
+  listing every such promise. Name the test that breaks when the promise
+  does; a renamed or deleted test then shows.
 
 Names are compared without case and punctuation: `applied-once` is the
 model's `AppliedOnce`.
@@ -500,12 +513,14 @@ Give each the end its reason names: that is how a repo moves to ends.
 [promises]
 sources = ["SPEC.md", "README.md", "docs/adr/*.md"] # the default
 history_days = 180 # how far back `truefit next` reads fixes (the default)
+tests = "cargo test --workspace -- --list" # prints the suite's tests, one per line
+# (`swift test list`, `go test -list . ./...`); tests_limit = 120: its seconds (default)
 
 [[promise]]
 name = "applied-once"     # the invariant's one name: code, simulation, model
 says = "A message is never applied twice." # the sentence, quoted
 source = "SPEC.md:12"     # where the system makes it
-check = ["sim", "model queue"] # any of test, contract <stand-in>, sim, model <name>
+check = ["sim", "model queue"] # any of test <name>[, <name>...], contract <stand-in>, sim, model <name>
 why = ""                  # the reason for a cheaper check on a concurrent one
 # kept = "<why it is not checked>", in place of check, with its end:
 # kept_until = "2027-03-01", kept_while_absent = ["App/**/*.swift"],
@@ -555,6 +570,9 @@ compares models' coverage with git, never running TLC.
 - `unchecked-promise`, `unreached-promise`: a promise `truefit promise`
   reports so, with its report as `evidence`; an unchecked one's summary
   is "give <name> its check: <why>", a `kept` whose end passed among them.
+- `name-tests`: one for the repo, every `unnamed` promise in its
+  `evidence`: find or write the test that breaks when each promise does,
+  and name it in its `test` check.
 - `fixed-often`: a file of the system's code changed by two or more fixes
   in the last `[promises] history_days`, that no registered promise's check
   covers (a `model`'s `covers` names it; a `sim` check covers `[sim] run`'s
