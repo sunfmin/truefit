@@ -2043,6 +2043,7 @@ fn a_file_fixed_twice_is_owed_a_promise_until_a_check_covers_it_or_it_is_marked_
     for (toml, note) in [
         (base.replace("fixed_often = 2", ""), false),
         (base[..model].to_string(), true),
+        (base[..model].replace("fixed_often = 2", ""), false),
     ] {
         std::fs::write(dir.join("truefit.toml"), &toml).unwrap();
         let (_, out) = truefit_in(&dir, &["next", "--all"]);
@@ -2052,6 +2053,20 @@ fn a_file_fixed_twice_is_owed_a_promise_until_a_check_covers_it_or_it_is_marked_
         );
         assert_eq!(said, note, "{toml}: {out:#}");
     }
+    std::fs::write(
+        dir.join("truefit.toml"),
+        base.replace("fixed_often = 2", "fixed_often = 0"),
+    )
+    .unwrap();
+    let (code, out) = truefit_in(&dir, &["next", "--all"]);
+    assert_eq!(code, Some(2), "{out:#}");
+    assert!(
+        out["error"][0]["fix"]
+            .as_str()
+            .unwrap()
+            .contains("1 or more"),
+        "{out:#}"
+    );
     std::fs::write(dir.join("truefit.toml"), &base).unwrap();
     assert_eq!(
         task["summary"],
