@@ -2850,9 +2850,15 @@ fn a_concurrent_promises_why_holds_for_its_grace_from_registration_then_needs_an
         assert_eq!(p["status"], status, "{ago} days, {extra:?}: {out:#}");
         assert_eq!(code, Some(i32::from(status != "checked")), "{out:#}");
         // A bare `why` is warned while its grace lasts.
+        let warned = extra.is_empty() && status == "checked";
         assert_eq!(
             p["warning"].is_string(),
-            extra.is_empty() && status == "checked",
+            warned,
+            "{ago} days, {extra:?}: {out:#}"
+        );
+        assert_eq!(
+            out["next"].as_str().unwrap().contains("`why_until`"),
+            warned,
             "{ago} days, {extra:?}: {out:#}"
         );
     }
@@ -2970,4 +2976,11 @@ fn a_repo_whose_concurrent_promises_have_cheaper_checks_and_no_model_owes_one() 
     .unwrap();
     let task = owed(&dir).expect("asked again");
     assert_eq!(task["evidence"]["promises"], serde_json::json!(["a", "b"]));
+    // None owed where each says no order can break it.
+    std::fs::write(
+        dir.join("truefit.toml"),
+        listing("a\\n") + &cheaper("a", "why_forever = true\n"),
+    )
+    .unwrap();
+    assert_eq!(owed(&dir), None);
 }
