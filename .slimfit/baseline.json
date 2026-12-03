@@ -107,6 +107,36 @@
       "test": "truefit::cli::a_stand_in_behind_a_wrapper_is_the_run_word_under_standins",
       "hash": "f57dde79e1661b04",
       "reason": "No assertion maps: it checks a wrapped stand-in's run word in next's tasks and that its no_faults sha256 tracks the stand-in, not the wrapper; the overlapping test checks fact_limit timeouts killing a ready/version command's children. Their truefit.toml setups conflict (wrapper + fake scripts vs. hanging ready/version), and a merge would hide which behaviour failed."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::cli::next_gives_each_kind_of_task_once_on_the_sample_with_its_evidence",
+      "hash": "aaa3a4a0306b5e26",
+      "reason": "Runs on the plutil sample (no-contract, differing-case, a stale-but-agreeing note); next_gives_nothing_once_every_tie_is_fresh uses a one-stand-in echo config and asserts none of these: setups conflict"
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::cli::a_version_or_ready_command_past_fact_limit_is_killed_with_its_children_and_named",
+      "hash": "432d2f1e172b54d5",
+      "reason": "Asserts fact_limit on ready/version commands: kills, children reaped, notes and contract --real's not run/version; the other test checks a case's ready failing in next's real run, nothing of fact_limit; merging would hide which timeout failed"
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::cli::a_stand_in_a_wrapper_runs_from_beside_itself_is_named_by_its_file_name",
+      "hash": "4a056ef3f6166b98",
+      "reason": "Asserts a wrapper's stand-in is named by its file name and real-y/other-wrap in steps; the other test asserts a case that cannot run here; no assertion maps and setups differ"
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::cli::a_real_run_in_next_past_real_limit_is_killed_and_the_contract_stays_stale",
+      "hash": "a765fe996ca752d6",
+      "reason": "Asserts real_limit kills next's real run and its child within 3 s; the other test asserts a not-ready case's needs; distinct behaviour, separate failure names"
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::cli::a_real_run_whose_record_cannot_be_written_fails",
+      "hash": "5b019f5626fc6e1e",
+      "reason": "Asserts a record that cannot be written fails contract --real and the default compare; the other test asserts a stand-in binary that cannot run; different setups and outcomes"
     }
   ],
   "kept_files": [
