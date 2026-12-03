@@ -1,0 +1,6 @@
+{
+  "kind": "fixed-often",
+  "mark": "not",
+  "summary": "src/model.rs was changed by 3 fixes in 180 days, and no registered promise's check covers it",
+  "why": "src/model.rs's fixes keep no promise a model or sim can check: truefit#10 (bbcadcb5, 8c60820e) and cffef13d added features and refactored (files(), unreached(), KEYWORDS); truefit#18 (945c941c) only added a unit test that a TLC run that cannot start is the java fault with its fix, a test-level promise whose code truefit cannot see"
+}

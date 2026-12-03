@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Precedent: Antithesis counts an assertion never reached as failing; FoundationDB passes a test ensemble only when every code probe was hit; Kiro links each requirement to a property and its test, and concedes some map to none.",
+  "source": "docs/adr/0002-a-promise-registry-ties-each-promise-to-its-check-up-a-fixed-ladder.md:9",
+  "why": "context of ADR 0002: what was missing, and precedent elsewhere; truefit makes no promise there"
+}

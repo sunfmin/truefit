@@ -1,0 +1,6 @@
+{
+  "kind": "fixed-often",
+  "mark": "not",
+  "summary": "src/contract.rs was changed by 2 fixes in 180 days, and no registered promise's check covers it",
+  "why": "No promise: both changes to src/contract.rs are feature plumbing, not fixes of a broken behaviour. truefit#10 (bbcadcb5) added a git() helper that history.rs uses to read the log; cffef13d added the [promises]/[[promise]] fields to Config and wired promise::faults into load for the new registry. Neither restores an order, an at-most-once or a forbidden state."
+}

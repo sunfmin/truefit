@@ -1,0 +1,6 @@
+{
+  "kind": "fixed-often",
+  "mark": "not",
+  "summary": "src/model.rs was changed by 3 fixes in 180 days, and no registered promise's check covers it",
+  "why": "No promise of model.rs's own a model or sim could keep: truefit#18 added a unit test (src/model.rs a_tlc_run_that_cannot_start_is_a_fault_naming_java_and_its_fix) that a TLC run that cannot start is the java fault with its fix, a check of kind test whose code truefit cannot see; truefit#10's two commits moved the covered-files helper (files) and shared contract::git, a refactor keeping no promise."
+}

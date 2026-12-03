@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "**Registered but never exercised fails.**",
+  "source": "docs/adr/0002-a-promise-registry-ties-each-promise-to-its-check-up-a-fixed-ladder.md:14"
+}
