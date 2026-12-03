@@ -1435,6 +1435,171 @@ fn a_model_holds_its_committed_traces_an_accept_allowed_and_a_reject_that_breaks
     assert!(why(&dir).contains("changed since its last `truefit model`"));
 }
 
+/// A counterexample found under a config beyond the committed one is kept
+/// with `--keep`, rerun by every `truefit model` (reported, never failing
+/// its exit), and asked for by `truefit next` until it passes or is marked.
+#[test]
+fn a_counterexample_beyond_the_committed_config_is_kept_rerun_and_asked_for_until_fixed_or_marked()
+{
+    let dir = config(
+        "counterexample",
+        "[[model]]\nname = \"count\"\nspec = \"Count.tla\"\nconfig = \"Count.cfg\"\nlimit = 60\ncommit = \"x\"\ncovers = [{ action = \"Next\", file = \"c\", function = \"f\" }]\n",
+    );
+    let spec = |guard: &str| {
+        format!(
+            "---- MODULE Count ----\nEXTENDS Naturals\nCONSTANT Max\nVARIABLE x\nInit == x = 0\nNext == x < Max /\\ {guard} x' = x + 1\nSmall == x <= 3\n====\n"
+        )
+    };
+    std::fs::write(dir.join("Count.tla"), spec("")).unwrap();
+    let cfg = |max: u32| {
+        format!(
+            "CONSTANT Max = {max}\nINIT Init\nNEXT Next\nINVARIANT Small\nCHECK_DEADLOCK FALSE\n"
+        )
+    };
+    std::fs::write(dir.join("Count.cfg"), cfg(3)).unwrap();
+    std::fs::write(dir.join("Deep.cfg"), cfg(6)).unwrap();
+    let kept = dir.join(".truefit/counterexamples/count");
+    // Under another config without `--keep`, it is reported and not kept.
+    let (code, out) = truefit_c1_in(&dir, &["model", "count", "--config", "Deep.cfg"]);
+    assert_eq!(
+        (code, &out["model"]["result"]),
+        (Some(1), &"fails".into()),
+        "{out:#}"
+    );
+    assert!(out["next"].as_str().unwrap().contains("--keep"), "{out:#}");
+    assert!(!kept.exists());
+    let keep = [
+        "model", "count", "--config", "Deep.cfg", "--keep", "--limit", "60",
+    ];
+    let (code, out) = truefit_c1_in(&dir, &keep);
+    assert_eq!(code, Some(1), "{out:#}");
+    let file = out["model"]["kept"].as_str().unwrap().to_string();
+    let record: Value = serde_json::from_slice(&std::fs::read(dir.join(&file)).unwrap()).unwrap();
+    assert_eq!(record["invariant"], "Small");
+    assert_eq!(record["config"], cfg(6));
+    assert!(
+        record["behaviour"].as_array().unwrap().len() > 3,
+        "{record:#}"
+    );
+    assert!(record["by"].as_str().unwrap().starts_with("truefit "));
+    let hash = record["hash"].as_str().unwrap().to_string();
+    assert!(
+        hash.len() == 12 && hash.chars().all(|c| c.is_ascii_hexdigit()),
+        "{hash}"
+    );
+    assert_eq!(file, format!(".truefit/counterexamples/count/{hash}.json"));
+    // `truefit model` reruns it beside the committed config: it fails, and
+    // the exit is still the committed config's.
+    let (code, out) = truefit_c1_in(&dir, &["model"]);
+    assert_eq!(code, Some(0), "{out:#}");
+    let rerun = &out["models"][0]["counterexamples"][0];
+    assert_eq!(
+        (&rerun["result"], &rerun["hash"]),
+        (&"fails".into(), &hash.as_str().into()),
+        "{out:#}"
+    );
+    assert!(
+        out["next"]
+            .as_str()
+            .unwrap()
+            .contains("kept counterexample"),
+        "{out:#}"
+    );
+    let (_, out) = truefit_in(&dir, &["next", "--all"]);
+    assert_eq!(
+        out["counts"],
+        serde_json::json!({"counterexample": 1}),
+        "{out:#}"
+    );
+    let task = &out["tasks"][0];
+    assert_eq!(task["accept"], "truefit model count");
+    assert_eq!(task["evidence"]["hash"], hash.as_str());
+    assert!(
+        task["steps"]
+            .as_str()
+            .unwrap()
+            .contains(&format!("--mark {hash} not"))
+    );
+    // A `not` mark, with the owner's decision, silences it.
+    let (code, out) = truefit_in(&dir, &["promise", "--mark", &hash, "not"]);
+    assert_eq!(code, Some(2), "{out:#}");
+    let (code, out) = truefit_in(
+        &dir,
+        &[
+            "promise",
+            "--mark",
+            &hash,
+            "not",
+            "--why",
+            "allowed: the owner decided so",
+        ],
+    );
+    assert_ne!(code, Some(2), "{out:#}");
+    let (_, out) = truefit_in(&dir, &["next", "--all"]);
+    assert_eq!(out["counts"], serde_json::json!({}), "{out:#}");
+    let (_, out) = truefit_c1_in(&dir, &["model"]);
+    assert_eq!(
+        out["models"][0]["counterexamples"][0]["mark"], "not",
+        "{out:#}"
+    );
+    assert!(
+        !out["next"]
+            .as_str()
+            .unwrap()
+            .contains("kept counterexample"),
+        "{out:#}"
+    );
+    let last = |dir: &Path| {
+        let r: Value = serde_json::from_slice(&std::fs::read(dir.join(&file)).unwrap()).unwrap();
+        r["last"].clone()
+    };
+    assert_eq!(last(&dir)["error"], "Invariant Small is violated.");
+    std::fs::remove_file(dir.join(".truefit/promises.json")).unwrap();
+    // Fixed in the design, it passes, and next asks for nothing.
+    std::fs::write(dir.join("Count.tla"), spec("x < 3 /\\")).unwrap();
+    let (code, out) = truefit_c1_in(&dir, &["model"]);
+    assert_eq!(code, Some(0), "{out:#}");
+    assert_eq!(
+        out["models"][0]["counterexamples"][0]["result"], "passes",
+        "{out:#}"
+    );
+    assert_eq!(last(&dir), serde_json::json!({"result": "passes"}));
+    assert!(
+        !out["next"]
+            .as_str()
+            .unwrap()
+            .contains("kept counterexample"),
+        "{out:#}"
+    );
+    let (_, out) = truefit_in(&dir, &["next", "--all"]);
+    assert_eq!(out["counts"], serde_json::json!({}), "{out:#}");
+    // A config TLC cannot finish within the limit says so.
+    std::fs::write(dir.join("Count.tla"), spec("")).unwrap();
+    std::fs::write(
+        dir.join("Far.cfg"),
+        cfg(100_000_000).replace("INVARIANT Small\n", ""),
+    )
+    .unwrap();
+    let (code, out) = truefit_c1_in(
+        &dir,
+        &["model", "count", "--config", "Far.cfg", "--limit", "1"],
+    );
+    assert_eq!(
+        (code, &out["model"]["result"]),
+        (Some(1), &"timed out".into()),
+        "{out:#}"
+    );
+    assert!(
+        out["next"].as_str().unwrap().contains("larger `--limit`"),
+        "{out:#}"
+    );
+    let (code, out) = truefit_in(
+        &dir,
+        &["model", "count", "--config", "Deep.cfg", "--limit", "0"],
+    );
+    assert_eq!(code, Some(2), "{out:#}");
+}
+
 #[test]
 fn a_model_past_its_limit_is_timed_out() {
     let dir = config(
@@ -2143,9 +2308,8 @@ fn a_file_fixed_twice_is_owed_a_promise_until_a_check_covers_it_or_it_is_marked_
     let dir = sample("history", "fixed-often");
     let (_, out) = truefit_in(&dir, &["next", "--all"]);
     assert!(
-        out["notes"][1]
-            .as_str()
-            .unwrap()
+        out["notes"]
+            .to_string()
             .contains("files fixed often are not looked for"),
         "{out:#}"
     );
@@ -2158,12 +2322,47 @@ fn a_file_fixed_twice_is_owed_a_promise_until_a_check_covers_it_or_it_is_marked_
     );
     let (code, out) = truefit_in(&dir, &["next", "--all"]);
     assert_eq!(code, Some(0));
+    // truefit.toml and the model's spec, changed by the same fixes, are no
+    // code; truefit's own task (fixture#3), whose title says lost, is no fix.
     assert_eq!(
         out["counts"],
         serde_json::json!({"fixed-often": 1}),
         "{out:#}"
     );
-    let task = &out["tasks"][0];
+    let task = out["tasks"][0].clone();
+    let base = std::fs::read_to_string(dir.join("truefit.toml")).unwrap();
+    // Two fixes are not fixed often by default; and where no check can cover
+    // a file (no [[model]], no [sim]), the files are a note, not a task:
+    // ledger.awk, and models/Ledger.tla, now no model's spec.
+    let model = base.find("[[model]]").unwrap();
+    for (toml, note) in [
+        (base.replace("fixed_often = 2", ""), false),
+        (base[..model].to_string(), true),
+        (base[..model].replace("fixed_often = 2", ""), false),
+    ] {
+        std::fs::write(dir.join("truefit.toml"), &toml).unwrap();
+        let (_, out) = truefit_in(&dir, &["next", "--all"]);
+        assert_eq!(out["counts"].get("fixed-often"), None, "{toml}: {out:#}");
+        let said = out["notes"].to_string().contains(
+            "2 files were changed by 2 or more fixes in 180 days, and no check here can cover a file",
+        );
+        assert_eq!(said, note, "{toml}: {out:#}");
+    }
+    std::fs::write(
+        dir.join("truefit.toml"),
+        base.replace("fixed_often = 2", "fixed_often = 0"),
+    )
+    .unwrap();
+    let (code, out) = truefit_in(&dir, &["next", "--all"]);
+    assert_eq!(code, Some(2), "{out:#}");
+    assert!(
+        out["error"][0]["fix"]
+            .as_str()
+            .unwrap()
+            .contains("1 or more"),
+        "{out:#}"
+    );
+    std::fs::write(dir.join("truefit.toml"), &base).unwrap();
     assert_eq!(
         task["summary"],
         "ledger.awk was changed by 2 fixes in 180 days, and no registered promise's check covers it"
@@ -2232,7 +2431,6 @@ fn a_file_fixed_twice_is_owed_a_promise_until_a_check_covers_it_or_it_is_marked_
     let (_, out) = truefit_in(&dir, &["next"]);
     assert_eq!(out["task"]["kind"], "fixed-often", "{out:#}");
     assert_ne!(out["task"]["evidence"]["hash"], hash.as_str());
-    let base = std::fs::read_to_string(dir.join("truefit.toml")).unwrap();
     let promise = |check: &str| {
         format!(
             "\n[[promise]]\nname = \"charged-once\"\nsays = \"An order is charged once.\"\nsource = \"README.md:1\"\ncheck = [\"{check}\"]\n"
@@ -2241,8 +2439,8 @@ fn a_file_fixed_twice_is_owed_a_promise_until_a_check_covers_it_or_it_is_marked_
     for toml in [
         "[sim]\nrun = [\"./sim\"]\ncode = [\"*.awk\"]\n".to_string() + &promise("sim"),
         // A model's `covers` naming the file answers as the simulation's code does.
-        "[[model]]\nname = \"ledger\"\nspec = \"L.tla\"\nconfig = \"L.cfg\"\ncommit = \"x\"\ncovers = [{ action = \"Charge\", file = \"ledger.awk\", function = \"main\" }]\n".to_string()
-            + &promise("model ledger"),
+        "[[model]]\nname = \"ledger-code\"\nspec = \"L.tla\"\nconfig = \"L.cfg\"\ncommit = \"x\"\ncovers = [{ action = \"Charge\", file = \"ledger.awk\", function = \"main\" }]\n".to_string()
+            + &promise("model ledger-code"),
     ] {
         std::fs::write(dir.join("truefit.toml"), base.clone() + &toml).unwrap();
         let (_, out) = truefit_in(&dir, &["next", "--all"]);

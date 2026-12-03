@@ -17,8 +17,19 @@ const FIX: &str = "fix, fixes, fixed, fixing, bug, bugs, race, races, racy, dupl
 /// what was not looked for.
 pub fn tasks(root: &Path, config: &Config) -> (Vec<Value>, Vec<String>) {
     let marks = host::read(root, MARKS);
-    let (mut owed, notes) = found(root, config);
+    let (mut owed, mut notes) = found(root, config);
     owed.retain(|t| marks[t["evidence"]["hash"].as_str().unwrap_or("")]["mark"] != "not");
+    // Only a model's `covers` or the simulation's code can cover a file:
+    // without either, the task could end only in a `not` mark.
+    let often = owed.iter().filter(|t| t["kind"] == "fixed-often").count();
+    if config.model.is_empty() && config.sim.is_none() && often > 0 {
+        let p = &config.promises;
+        notes.push(format!(
+            "{often} files were changed by {} or more fixes in {} days, and no check here can cover a file: they are asked as `fixed-often` once {CONFIG} declares a [[model]] or [sim]",
+            p.fixed_often, p.history_days
+        ));
+        owed.retain(|t| t["kind"] != "fixed-often");
+    }
     (owed, notes)
 }
 
@@ -37,6 +48,23 @@ pub fn found(root: &Path, config: &Config) -> (Vec<Value>, Vec<String>) {
     };
     owed.extend(failing_seeds(root, config));
     (owed, notes)
+}
+
+/// Whether an issue's title is a fit's task (`truefit 0.1.26 fixed-often: ...`,
+/// `slimfit deepen: ...`): truefit's, slimfit's or docfit's work on the repo,
+/// whatever words the task's summary has.
+fn fit_task(title: &str) -> bool {
+    let re =
+        regex_lite::Regex::new(r"^(truefit|slimfit|docfit)( \d[\w.+-]*)? [a-z][a-z-]*: ").unwrap();
+    re.is_match(title)
+}
+
+/// Whether a commit's subject lands a fit's task (`Land <checkout>#N: <task>`).
+fn fit_landing(subject: &str) -> bool {
+    subject
+        .strip_prefix("Land ")
+        .and_then(|s| s.split_once(": "))
+        .is_some_and(|(issue, title)| issues(issue).len() == 1 && fit_task(title))
 }
 
 /// The issues a message names (`#12`, `<checkout>#30`).
@@ -62,13 +90,16 @@ fn titles(root: &Path) -> BTreeMap<String, String> {
 }
 
 /// Whether `file` is the system's code: not under a dot or test directory,
-/// nor Markdown, JSON, a lockfile or text.
-fn code(file: &str) -> bool {
+/// nor Markdown, JSON, a lockfile or text, nor truefit's own (`truefit.toml`,
+/// a model's spec, config and the files beside them).
+fn code(file: &str, config: &Config) -> bool {
     let ext = file.rsplit_once('.').map_or("", |(_, e)| e);
-    !file
-        .rsplit('/')
-        .skip(1)
-        .any(|p| p.starts_with('.') || ["tests", "test", "testdata", "__tests__"].contains(&p))
+    file != CONFIG
+        && !crate::model::owns(&config.model, file)
+        && !file
+            .rsplit('/')
+            .skip(1)
+            .any(|p| p.starts_with('.') || ["tests", "test", "testdata", "__tests__"].contains(&p))
         && !["md", "json", "lock", "txt"].contains(&ext)
 }
 
@@ -113,11 +144,13 @@ fn fixed_often(root: &Path, config: &Config) -> Option<Vec<Value>> {
         let (sha, message, names) = (parts.next()?, parts.next()?, parts.next()?);
         let subject = message.lines().next().unwrap_or("");
         let named = issues(message);
-        let fix = match has_any(subject, FIX) {
-            true => Some(named.first().cloned().unwrap_or(sha.into())),
-            false => named
+        let fix_title = |t: &String| has_any(t, FIX) && !fit_task(t);
+        let fix = match (fit_landing(subject), has_any(subject, FIX)) {
+            (true, _) => None,
+            (false, true) => Some(named.first().cloned().unwrap_or(sha.into())),
+            (false, false) => named
                 .into_iter()
-                .find(|i| titles.get(i).is_some_and(|t| has_any(t, FIX))),
+                .find(|i| titles.get(i).is_some_and(fix_title)),
         };
         for file in names.lines().filter(|f| !f.is_empty()) {
             let fixes = files.entry(file.into()).or_default();
@@ -126,12 +159,13 @@ fn fixed_often(root: &Path, config: &Config) -> Option<Vec<Value>> {
             }
         }
     }
+    let least = config.promises.fixed_often;
     let mut tasks: Vec<(usize, Value)> = Vec::new();
     for (file, commits) in files {
         let fixes: BTreeSet<&str> = commits.iter().filter_map(|c| c["fix"].as_str()).collect();
         let n = fixes.len();
         let is_covered = covered.iter().any(|c| c.trim_start_matches("./") == file);
-        if n < 2 || !code(&file) || !root.join(&file).is_file() || is_covered {
+        if n < least || !code(&file, config) || !root.join(&file).is_file() || is_covered {
             continue;
         }
         // Keyed by the newest fix: only a new fix is new evidence for a mark.
@@ -183,21 +217,57 @@ mod tests {
     use super::*;
 
     #[test]
-    fn code_is_no_dot_or_test_directory_nor_docs_and_a_model_check_covers_its_files() {
-        assert!(code("src/a.rs") && code("a.awk"));
+    fn code_is_no_dot_or_test_directory_nor_docs_nor_truefits_own_and_a_model_check_covers_its_files()
+     {
+        let config: Config = toml::from_str(
+            "[[model]]\nname = \"m\"\nspec = \"M.tla\"\nconfig = \"M.cfg\"\ncovers = [{ action = \"A\", file = \"a.rs\", function = \"f\" }]\n[[model]]\nname = \"w\"\nspec = \"./models/W.tla\"\nconfig = \"models/W.cfg\"\n[[promise]]\nname = \"p\"\nsays = \"s\"\nsource = \"x:1\"\ncheck = [\"model m\"]\n",
+        )
+        .unwrap();
+        for yes in [
+            "src/a.rs",
+            "a.awk",
+            "gate.sh",
+            "src/B.tla",
+            "lib/models/x.rs",
+        ] {
+            assert!(code(yes, &config), "{yes}");
+        }
         for not in [
             "tests/a.rs",
             "a/test/b.rs",
             ".github/a.rs",
+            ".truefit/promises.json",
             "README.md",
             "Cargo.lock",
+            "truefit.toml",
+            "M.tla",
+            "Other.cfg",
+            "models/W.tla",
+            "models/WRun.cfg",
+            "models/worktrees.sh",
         ] {
-            assert!(!code(not), "{not}");
+            assert!(!code(not, &config), "{not}");
         }
-        let config: Config = toml::from_str(
-            "[[model]]\nname = \"m\"\nspec = \"M.tla\"\nconfig = \"M.cfg\"\ncovers = [{ action = \"A\", file = \"a.rs\", function = \"f\" }]\n[[promise]]\nname = \"p\"\nsays = \"s\"\nsource = \"x:1\"\ncheck = [\"model m\"]\n",
-        )
-        .unwrap();
         assert_eq!(covered(Path::new("."), &config), vec!["a.rs"]);
+    }
+
+    #[test]
+    fn a_fits_task_lands_no_fix_whatever_its_words() {
+        for fit in [
+            "Land fixture#7: truefit 0.1.26 fixed-often: truefit.toml was changed by 2 fixes",
+            "Land fixture#8: slimfit deepen: src/sim.rs: 400 lines",
+            "Land fixture#9: docfit 0.1.13 over-budget: a lost paragraph",
+            "Land fixture#3: truefit 0.1.26+4.gabc unbacked-model: lost-answer-lands-again",
+        ] {
+            assert!(fit_landing(fit), "{fit}");
+        }
+        for not in [
+            "Land fixture#5: A charge sent twice is a duplicate",
+            "Land fixture#5: truefit drops a lost answer",
+            "Fix truefit 0.1.26 fixed-often: a race",
+            "truefit 0.1.26 fixed-often: x (fixture#3)",
+        ] {
+            assert!(!fit_landing(not), "{not}");
+        }
     }
 }

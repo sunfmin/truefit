@@ -3,6 +3,7 @@
 
 mod config;
 mod contract;
+mod counterexample;
 mod date;
 mod glob;
 mod history;
@@ -136,8 +137,26 @@ fn sim(rest: &[&str]) -> ExitCode {
     print(ask.and_then(|ask| sim::run(&root, ask)))
 }
 
-/// `truefit model [<name>] [--trace <file>]`.
+/// `truefit model [<name>] [--trace <file>]`, or `truefit model <name>
+/// --config <cfg> [--keep] [--limit <seconds>]`.
 fn model(rest: &[&str]) -> ExitCode {
+    let root = std::env::current_dir().unwrap_or_default();
+    if let [name, "--config", cfg, more @ ..] = rest
+        && !name.starts_with('-')
+    {
+        let (keep, limit) = match more {
+            [] => (false, Some(None)),
+            ["--keep"] => (true, Some(None)),
+            ["--limit", s] => (false, s.parse().ok().filter(|&s| s > 0).map(Some)),
+            ["--keep", "--limit", s] | ["--limit", s, "--keep"] => {
+                (true, s.parse().ok().filter(|&s| s > 0).map(Some))
+            }
+            _ => (false, None),
+        };
+        if let Some(limit) = limit {
+            return print(model::explore(&root, name, cfg, keep, limit));
+        }
+    }
     let ask = match rest {
         [] => Some((None, None)),
         ["--trace", file] => Some((None, Some(*file))),
@@ -148,10 +167,9 @@ fn model(rest: &[&str]) -> ExitCode {
     .ok_or_else(|| {
         vec![fault(
             format!("`truefit model {}` is not a model command", rest.join(" ")),
-            "run `truefit model [<name>]` or `truefit model [<name>] --trace <file>`",
+            "run `truefit model [<name>]`, `truefit model [<name>] --trace <file>` or `truefit model <name> --config <cfg> [--keep] [--limit <seconds>]`",
         )]
     });
-    let root = std::env::current_dir().unwrap_or_default();
     print(ask.and_then(|(name, trace)| model::run(&root, name, trace)))
 }
 
