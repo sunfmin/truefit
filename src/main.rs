@@ -14,6 +14,7 @@ mod next;
 mod promise;
 mod prose;
 mod sim;
+mod span;
 mod suite;
 mod tlc;
 

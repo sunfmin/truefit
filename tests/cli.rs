@@ -1725,24 +1725,7 @@ fn next_gives_a_stale_model_once_its_covered_code_changes_after_its_commit() {
         out["notes"][1].as_str().unwrap().contains("in no git repo"),
         "{out:#}"
     );
-    let git = |args: &[&str]| {
-        let out = Command::new("git")
-            .args(["-c", "user.name=t", "-c", "user.email=t@t"])
-            .args(args)
-            .current_dir(&dir)
-            .output()
-            .unwrap();
-        assert!(out.status.success(), "{out:?}");
-        String::from_utf8(out.stdout).unwrap().trim().to_string()
-    };
-    git(&["init", "-q"]);
-    git(&["add", "."]);
-    git(&["commit", "-qm", "one"]);
-    let one = git(&["rev-parse", "HEAD"]);
-    let toml = std::fs::read_to_string(dir.join("truefit.toml")).unwrap();
-    let toml = with_commit(&toml, &one);
-    std::fs::write(dir.join("truefit.toml"), &toml).unwrap();
-    git(&["commit", "-qam", "confirm the model at one"]);
+    let (one, toml) = confirmed(&dir, |t| t.to_string());
     let (_, out) = truefit_in(&dir, &["next", "--all"]);
     assert_eq!(but_promises(&out), serde_json::json!({}), "{out:#}");
     let awk = std::fs::read_to_string(dir.join("queue.awk")).unwrap();
@@ -1754,12 +1737,15 @@ fn next_gives_a_stale_model_once_its_covered_code_changes_after_its_commit() {
         task["summary"],
         format!("model queue: queue.awk changed since {one}")
     );
+    // The two entries that name no function stand for the whole file;
+    // applied_once's lines did not change.
     assert_eq!(
         task["evidence"]["changed"][0]["covers"]
             .as_array()
             .unwrap()
             .len(),
-        3
+        2,
+        "{out:#}"
     );
     assert_eq!(task["accept"], "truefit model queue");
     std::fs::write(dir.join("truefit.toml"), with_commit(&toml, "0000000")).unwrap();
@@ -1771,6 +1757,82 @@ fn next_gives_a_stale_model_once_its_covered_code_changes_after_its_commit() {
             .contains("is not in this repo's history"),
         "{out:#}"
     );
+}
+
+/// `dir` made a git repo whose `truefit.toml`, edited by `edit`, confirms
+/// its model at the first commit: that commit and the toml.
+fn confirmed(dir: &Path, edit: impl Fn(&str) -> String) -> (String, String) {
+    git_in(dir, &["init", "-q"]);
+    git_in(dir, &["add", "."]);
+    git_in(dir, &["commit", "-qm", "one"]);
+    let one = git_in(dir, &["rev-parse", "HEAD"]);
+    let toml = std::fs::read_to_string(dir.join("truefit.toml")).unwrap();
+    let toml = with_commit(&edit(&toml), &one);
+    std::fs::write(dir.join("truefit.toml"), &toml).unwrap();
+    git_in(dir, &["commit", "-qam", "confirm the model at one"]);
+    (one, toml)
+}
+
+fn git_in(dir: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    String::from_utf8(out.stdout).unwrap().trim().to_string()
+}
+
+/// A model is stale when a covered function's lines changed, not any line of
+/// its file; an entry without `function` still covers the whole file.
+#[test]
+fn next_gives_a_stale_model_only_when_a_covered_functions_lines_change() {
+    let dir = model_sample("stale-function", &[]);
+    let only = |covers: &'static str| {
+        move |t: &str| {
+            let at = t.find("covers = [").unwrap();
+            let end = at + t[at..].find("]\n").unwrap() + 2;
+            format!("{}covers = [{covers}]\n{}", &t[..at], &t[end..])
+        }
+    };
+    let (one, _) = confirmed(
+        &dir,
+        only(
+            r#"{ action = "AppliedOnce", file = "queue.awk", function = "applied_once" }, { action = "Name", file = "queue.awk", function = "name, state" }"#,
+        ),
+    );
+    let awk = std::fs::read_to_string(dir.join("queue.awk")).unwrap();
+    std::fs::write(dir.join("queue.awk"), awk.clone() + "# a change\n").unwrap();
+    let (_, out) = truefit_in(&dir, &["next", "--all"]);
+    assert_eq!(out["counts"].get("stale-model"), None, "{out:#}");
+    let note = format!("model queue: queue.awk changed since {one} outside every covered function");
+    assert!(
+        out["notes"].as_array().unwrap().contains(&note.into()),
+        "{out:#}"
+    );
+    let inside = awk.replace(
+        "if (applied[m] > 1) return 0",
+        "if (applied[m] >= 2) return 0",
+    );
+    std::fs::write(dir.join("queue.awk"), inside).unwrap();
+    let (_, out) = truefit_in(&dir, &["next"]);
+    let task = &out["task"];
+    assert_eq!(task["kind"], "stale-model", "{out:#}");
+    assert_eq!(
+        task["summary"],
+        format!("model queue: queue.awk (applied_once) changed since {one}")
+    );
+    assert_eq!(
+        task["evidence"]["changed"][0]["covers"],
+        serde_json::json!([{"action": "AppliedOnce", "function": "applied_once", "changed": ["applied_once"]}])
+    );
+    // Without `function`, an entry covers its whole file, as before.
+    let dir = model_sample("stale-whole", &[]);
+    confirmed(&dir, only(r#"{ action = "Step", file = "queue.awk" }"#));
+    std::fs::write(dir.join("queue.awk"), awk + "# a change\n").unwrap();
+    let (_, out) = truefit_in(&dir, &["next"]);
+    assert_eq!(out["task"]["kind"], "stale-model", "{out:#}");
 }
 
 /// `toml` with its model's `commit` set to `commit`.

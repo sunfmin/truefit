@@ -6,6 +6,7 @@ use crate::counterexample;
 use crate::date;
 use crate::fault;
 use crate::host;
+use crate::span;
 use crate::tlc;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -52,6 +53,8 @@ pub struct Model {
 struct Cover {
     action: String,
     file: String,
+    /// The functions it stands for; none (or prose): the whole file.
+    #[serde(default)]
     function: String,
 }
 
@@ -756,9 +759,10 @@ pub fn files<'a>(models: &'a [Model], name: &'a str) -> impl Iterator<Item = &'a
 }
 
 /// The `counterexample` tasks (a kept counterexample that still fails, not
-/// marked `not`) and the `stale-model` tasks (a model whose covered files
-/// changed since the commit its coverage record names); and notes on what
-/// was not compared.
+/// marked `not`) and the `stale-model` tasks (a model whose covered code
+/// changed since the commit its coverage record names: a covered function's
+/// lines, or anywhere in a file an entry covers whole); and notes on what was
+/// not compared and on covered files changed outside their functions.
 pub fn tasks(root: &Path, models: &[Model]) -> (Vec<Value>, Vec<String>) {
     let git = |args: &[&str]| host::git(root, args);
     let mut tasks = counterexample::tasks(root, models);
@@ -774,8 +778,10 @@ pub fn tasks(root: &Path, models: &[Model]) -> (Vec<Value>, Vec<String>) {
             )],
         );
     }
+    let mut notes = vec![];
     for m in models {
         let mut files: Vec<&str> = m.covers.iter().map(|c| c.file.as_str()).collect();
+        files.sort();
         files.dedup();
         let known = git(&[
             "rev-parse",
@@ -795,38 +801,107 @@ pub fn tasks(root: &Path, models: &[Model]) -> (Vec<Value>, Vec<String>) {
         } else {
             files.iter().map(|f| f.to_string()).collect()
         };
-        if changed.is_empty() {
+        let mut covered: Vec<Value> = vec![];
+        let mut outside: Vec<&str> = vec![];
+        for f in &changed {
+            let hit = touched(root, m, f, known);
+            if hit.is_empty() {
+                outside.push(f);
+            } else {
+                covered.push(json!({"file": f, "covers": hit}));
+            }
+        }
+        if !outside.is_empty() {
+            notes.push(format!(
+                "model {}: {} changed since {} outside every covered function",
+                m.name,
+                outside.join(", "),
+                m.commit
+            ));
+        }
+        if covered.is_empty() {
             continue;
         }
-        let covered: Vec<Value> = changed
-            .iter()
-            .map(|f| {
-                let by: Vec<Value> = m
-                    .covers
-                    .iter()
-                    .filter(|c| &c.file == f)
-                    .map(|c| json!({"action": c.action, "function": c.function}))
-                    .collect();
-                json!({"file": f, "covers": by})
-            })
-            .collect();
         let why = if known {
-            format!("{} changed since {}", changed.join(", "), m.commit)
+            let named: Vec<String> = covered.iter().map(named).collect();
+            format!("{} changed since {}", named.join(", "), m.commit)
         } else {
             format!("its commit {} is not in this repo's history", m.commit)
         };
         let mut files = vec![m.spec.clone(), CONFIG.to_string()];
-        files.extend(changed);
+        files.extend(
+            covered
+                .iter()
+                .map(|c| c["file"].as_str().unwrap_or("").to_string()),
+        );
         tasks.push(json!({
             "kind": "stale-model",
             "summary": format!("model {}: {why}", m.name),
             "files": files,
             "evidence": {"model": m.name, "commit": m.commit, "changed": covered},
-            "steps": format!("Read what changed in the covered code (`git diff {} -- <file>`) against each action that covers it (`covers`). Where the code's steps changed, change the model `{}` to match, action for action, and its `covers`; where they did not, the model still holds. Run the accept command until it passes (a failure is a bug in the design or the model: read its behaviour, never weaken the property), then set the model's `commit` in {CONFIG} to the commit you confirmed it at and commit. A counterexample you find beyond the committed config (deeper bounds, other constants) is kept, never only written in a comment: `truefit model {} --config <cfg> --keep`, and commit it.", m.commit, m.spec, m.name),
+            "steps": format!("Read what changed in the covered code (`git diff {} -- <file>`) against each action that covers it (`covers`; `evidence` names the functions that changed). Where the code's steps changed, change the model `{}` to match, action for action, and its `covers`; where they did not, the model still holds. Run the accept command until it passes (a failure is a bug in the design or the model: read its behaviour, never weaken the property), then set the model's `commit` in {CONFIG} to the commit you confirmed it at and commit. A counterexample you find beyond the committed config (deeper bounds, other constants) is kept, never only written in a comment: `truefit model {} --config <cfg> --keep`, and commit it.", m.commit, m.spec, m.name),
             "accept": format!("truefit model {}", m.name),
         }));
     }
-    (tasks, vec![])
+    (tasks, notes)
+}
+
+/// The `covers` entries of `m` on `file` that its change since `m.commit`
+/// touched, each with the functions it names that changed (`changed`); an
+/// entry naming no function, or one not found, stands for the whole file.
+fn touched(root: &Path, m: &Model, file: &str, known: bool) -> Vec<Value> {
+    let diff = if known {
+        host::git(root, &["diff", "-U0", "--relative", &m.commit, "--", file])
+    } else {
+        None
+    };
+    let hunks = diff.as_deref().map(span::hunks);
+    let old = host::git(root, &["show", &format!("{}:./{file}", m.commit)]).unwrap_or_default();
+    let new = std::fs::read_to_string(root.join(file)).unwrap_or_default();
+    let mut hit = vec![];
+    for c in m.covers.iter().filter(|c| c.file == file) {
+        let entry = json!({"action": c.action, "function": c.function});
+        let (Some(hunks), Some(names)) = (&hunks, span::names(&c.function)) else {
+            hit.push(entry);
+            continue;
+        };
+        let mut changed = vec![];
+        let mut whole = false;
+        for n in names {
+            let (was, is) = (span::spans(&old, &n), span::spans(&new, &n));
+            whole |= was.is_empty() && is.is_empty();
+            if hunks
+                .iter()
+                .any(|&(a, b)| span::meets(a, &was) || span::meets(b, &is))
+            {
+                changed.push(n);
+            }
+        }
+        if whole {
+            hit.push(entry);
+        } else if !changed.is_empty() {
+            hit.push(json!({"action": c.action, "function": c.function, "changed": changed}));
+        }
+    }
+    hit
+}
+
+/// A changed file as a summary names it: with the functions that changed,
+/// unless an entry stands for the whole file.
+fn named(c: &Value) -> String {
+    let file = c["file"].as_str().unwrap_or("");
+    let covers = c["covers"].as_array().cloned().unwrap_or_default();
+    if covers.iter().any(|e| e.get("changed").is_none()) {
+        return file.to_string();
+    }
+    let mut fns: Vec<&str> = covers
+        .iter()
+        .flat_map(|e| e["changed"].as_array().into_iter().flatten())
+        .filter_map(Value::as_str)
+        .collect();
+    fns.sort();
+    fns.dedup();
+    format!("{file} ({})", fns.join(", "))
 }
 
 #[cfg(test)]
