@@ -801,14 +801,15 @@ pub fn tasks(root: &Path, models: &[Model]) -> (Vec<Value>, Vec<String>) {
         } else {
             files.iter().map(|f| f.to_string()).collect()
         };
-        let mut covered: Vec<Value> = vec![];
-        let mut outside: Vec<&str> = vec![];
+        let (mut covered, mut named, mut hit_files, mut outside) = (vec![], vec![], vec![], vec![]);
         for f in &changed {
-            let hit = touched(root, m, f, known);
+            let (hit, label) = touched(root, m, f, known);
             if hit.is_empty() {
-                outside.push(f);
+                outside.push(f.as_str());
             } else {
                 covered.push(json!({"file": f, "covers": hit}));
+                named.push(label);
+                hit_files.push(f.clone());
             }
         }
         if !outside.is_empty() {
@@ -823,17 +824,12 @@ pub fn tasks(root: &Path, models: &[Model]) -> (Vec<Value>, Vec<String>) {
             continue;
         }
         let why = if known {
-            let named: Vec<String> = covered.iter().map(named).collect();
             format!("{} changed since {}", named.join(", "), m.commit)
         } else {
             format!("its commit {} is not in this repo's history", m.commit)
         };
         let mut files = vec![m.spec.clone(), CONFIG.to_string()];
-        files.extend(
-            covered
-                .iter()
-                .map(|c| c["file"].as_str().unwrap_or("").to_string()),
-        );
+        files.extend(hit_files);
         tasks.push(json!({
             "kind": "stale-model",
             "summary": format!("model {}: {why}", m.name),
@@ -849,7 +845,9 @@ pub fn tasks(root: &Path, models: &[Model]) -> (Vec<Value>, Vec<String>) {
 /// The `covers` entries of `m` on `file` that its change since `m.commit`
 /// touched, each with the functions it names that changed (`changed`); an
 /// entry naming no function, or one not found, stands for the whole file.
-fn touched(root: &Path, m: &Model, file: &str, known: bool) -> Vec<Value> {
+/// And the file as a summary names it: with the functions that changed,
+/// unless an entry touched stands for the whole file.
+fn touched(root: &Path, m: &Model, file: &str, known: bool) -> (Vec<Value>, String) {
     let diff = if known {
         host::git(root, &["diff", "-U0", "--relative", &m.commit, "--", file])
     } else {
@@ -858,11 +856,12 @@ fn touched(root: &Path, m: &Model, file: &str, known: bool) -> Vec<Value> {
     let hunks = diff.as_deref().map(span::hunks);
     let old = host::git(root, &["show", &format!("{}:./{file}", m.commit)]).unwrap_or_default();
     let new = std::fs::read_to_string(root.join(file)).unwrap_or_default();
-    let mut hit = vec![];
+    let (mut hit, mut fns, mut whole_file) = (vec![], std::collections::BTreeSet::new(), false);
     for c in m.covers.iter().filter(|c| c.file == file) {
         let entry = json!({"action": c.action, "function": c.function});
         let (Some(hunks), Some(names)) = (&hunks, span::names(&c.function)) else {
             hit.push(entry);
+            whole_file = true;
             continue;
         };
         let mut changed = vec![];
@@ -879,29 +878,19 @@ fn touched(root: &Path, m: &Model, file: &str, known: bool) -> Vec<Value> {
         }
         if whole {
             hit.push(entry);
+            whole_file = true;
         } else if !changed.is_empty() {
+            fns.extend(changed.iter().cloned());
             hit.push(json!({"action": c.action, "function": c.function, "changed": changed}));
         }
     }
-    hit
-}
-
-/// A changed file as a summary names it: with the functions that changed,
-/// unless an entry stands for the whole file.
-fn named(c: &Value) -> String {
-    let file = c["file"].as_str().unwrap_or("");
-    let covers = c["covers"].as_array().cloned().unwrap_or_default();
-    if covers.iter().any(|e| e.get("changed").is_none()) {
-        return file.to_string();
-    }
-    let mut fns: Vec<&str> = covers
-        .iter()
-        .flat_map(|e| e["changed"].as_array().into_iter().flatten())
-        .filter_map(Value::as_str)
-        .collect();
-    fns.sort();
-    fns.dedup();
-    format!("{file} ({})", fns.join(", "))
+    let fns: Vec<String> = fns.into_iter().collect();
+    let label = if whole_file || fns.is_empty() {
+        file.to_string()
+    } else {
+        format!("{file} ({})", fns.join(", "))
+    };
+    (hit, label)
 }
 
 #[cfg(test)]

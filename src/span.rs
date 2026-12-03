@@ -39,11 +39,12 @@ pub fn spans(text: &str, name: &str) -> Vec<Lines> {
         r"\b(impl|class|struct|enum|trait|interface|mod|module|object)\b.*\b{owner}\b"
     ))
     .unwrap();
-    let mut within: Vec<Lines> = definitions(&lines, &block, (1, lines.len()))
-        .into_iter()
-        .flat_map(|b| definitions(&lines, &def, b))
+    let blocks = definitions(&lines, &block, (1, lines.len()));
+    let within: Vec<Lines> = all
+        .iter()
+        .copied()
+        .filter(|s| blocks.iter().any(|b| b.0 <= s.0 && s.0 <= b.1))
         .collect();
-    within.dedup();
     if within.is_empty() { all } else { within }
 }
 
