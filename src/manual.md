@@ -500,6 +500,7 @@ Give each the end its reason names: that is how a repo moves to ends.
 [promises]
 sources = ["SPEC.md", "README.md", "docs/adr/*.md"] # the default
 history_days = 180 # how far back `truefit next` reads fixes (the default)
+fixed_often = 3   # fixes in history_days that make a file fixed often (the default)
 
 [[promise]]
 name = "applied-once"     # the invariant's one name: code, simulation, model
@@ -555,15 +556,24 @@ compares models' coverage with git, never running TLC.
 - `unchecked-promise`, `unreached-promise`: a promise `truefit promise`
   reports so, with its report as `evidence`; an unchecked one's summary
   is "give <name> its check: <why>", a `kept` whose end passed among them.
-- `fixed-often`: a file of the system's code changed by two or more fixes
-  in the last `[promises] history_days`, that no registered promise's check
+- `fixed-often`: a file of the system's code changed by `[promises]
+  fixed_often` fixes or more (3 by default) in the last `history_days`,
+  that no registered promise's check
   covers (a `model`'s `covers` names it; a `sim` check covers `[sim] run`'s
   files and `code`). A fix is a commit whose subject says fix, bug, race,
   duplicate or lost, or that names an issue (`#12`, `factum#30`) whose title
   does, as the subject that lands it gives it (`Land factum#30: <title>`);
-  the commits of one issue are one fix. Not code: files under a directory
-  starting with `.` or named `tests`, `test` or `testdata`, and Markdown,
-  JSON, lockfiles and text. `evidence`: each fix's `commits` with their
+  the commits of one issue are one fix. A fit's task is no fix, whatever
+  its words: the commit that lands it (`Land <checkout>#N: truefit 0.1.26
+  fixed-often: ...`, slimfit's or docfit's alike), nor one naming that
+  issue. Not code: files under a directory starting with `.` or named
+  `tests`, `test` or `testdata`; Markdown, JSON, lockfiles and text;
+  truefit.toml; and a model's own, the files under its `spec`'s and
+  `config`'s directory (at the repo's root, its `.tla` and `.cfg` files).
+  Gate scripts are code. Only a repo with a `[[model]]` or `[sim]`, the
+  checks that can cover a file, is given the task; elsewhere `notes` says
+  how many files were fixed often and that no check could cover them.
+  `evidence`: each fix's `commits` with their
   subjects. Find the promise the fixes were keeping, register it, and tie
   its check to the file; or mark the task `not` with why. It is asked
   again when a new fix changes the file, not on a commit that is no fix.
@@ -582,8 +592,10 @@ compares models' coverage with git, never running TLC.
   forward. Outside a git repo it is not looked for, and `notes` says so.
 
 `testdata/history/` is a worked example of `fixed-often`: `./history` makes
-it a git repo with two fixes of `ledger.awk`, one its subject calls a fix,
-one naming an issue whose title says duplicate.
+it a git repo with two fixes of `ledger.awk` (`fixed_often = 2` there), one
+its subject calls a fix, one naming an issue whose title says duplicate;
+truefit.toml and the model's spec change with both, and truefit's own task
+whose title says lost changes `ledger.awk` too: none of these counts.
 
 The answer has the shape of `slimfit next --all`'s, so a factorium
 `[idle]` tasks line files its tasks as issues, one open issue per kind:

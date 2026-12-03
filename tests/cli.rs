@@ -2013,9 +2013,8 @@ fn a_file_fixed_twice_is_owed_a_promise_until_a_check_covers_it_or_it_is_marked_
     let dir = sample("history", "fixed-often");
     let (_, out) = truefit_in(&dir, &["next", "--all"]);
     assert!(
-        out["notes"][1]
-            .as_str()
-            .unwrap()
+        out["notes"]
+            .to_string()
             .contains("files fixed often are not looked for"),
         "{out:#}"
     );
@@ -2028,12 +2027,32 @@ fn a_file_fixed_twice_is_owed_a_promise_until_a_check_covers_it_or_it_is_marked_
     );
     let (code, out) = truefit_in(&dir, &["next", "--all"]);
     assert_eq!(code, Some(0));
+    // truefit.toml and the model's spec, changed by the same fixes, are no
+    // code; truefit's own task (fixture#3), whose title says lost, is no fix.
     assert_eq!(
         out["counts"],
         serde_json::json!({"fixed-often": 1}),
         "{out:#}"
     );
-    let task = &out["tasks"][0];
+    let task = out["tasks"][0].clone();
+    let base = std::fs::read_to_string(dir.join("truefit.toml")).unwrap();
+    // Two fixes are not fixed often by default; and where no check can cover
+    // a file (no [[model]], no [sim]), the files are a note, not a task:
+    // ledger.awk, and models/Ledger.tla, now no model's spec.
+    let model = base.find("[[model]]").unwrap();
+    for (toml, note) in [
+        (base.replace("fixed_often = 2", ""), false),
+        (base[..model].to_string(), true),
+    ] {
+        std::fs::write(dir.join("truefit.toml"), &toml).unwrap();
+        let (_, out) = truefit_in(&dir, &["next", "--all"]);
+        assert_eq!(out["counts"].get("fixed-often"), None, "{toml}: {out:#}");
+        let said = out["notes"].to_string().contains(
+            "2 files were changed by 2 or more fixes in 180 days, and no check here can cover a file",
+        );
+        assert_eq!(said, note, "{toml}: {out:#}");
+    }
+    std::fs::write(dir.join("truefit.toml"), &base).unwrap();
     assert_eq!(
         task["summary"],
         "ledger.awk was changed by 2 fixes in 180 days, and no registered promise's check covers it"
@@ -2102,7 +2121,6 @@ fn a_file_fixed_twice_is_owed_a_promise_until_a_check_covers_it_or_it_is_marked_
     let (_, out) = truefit_in(&dir, &["next"]);
     assert_eq!(out["task"]["kind"], "fixed-often", "{out:#}");
     assert_ne!(out["task"]["evidence"]["hash"], hash.as_str());
-    let base = std::fs::read_to_string(dir.join("truefit.toml")).unwrap();
     let promise = |check: &str| {
         format!(
             "\n[[promise]]\nname = \"charged-once\"\nsays = \"An order is charged once.\"\nsource = \"README.md:1\"\ncheck = [\"{check}\"]\n"
@@ -2111,8 +2129,8 @@ fn a_file_fixed_twice_is_owed_a_promise_until_a_check_covers_it_or_it_is_marked_
     for toml in [
         "[sim]\nrun = [\"./sim\"]\ncode = [\"*.awk\"]\n".to_string() + &promise("sim"),
         // A model's `covers` naming the file answers as the simulation's code does.
-        "[[model]]\nname = \"ledger\"\nspec = \"L.tla\"\nconfig = \"L.cfg\"\ncommit = \"x\"\ncovers = [{ action = \"Charge\", file = \"ledger.awk\", function = \"main\" }]\n".to_string()
-            + &promise("model ledger"),
+        "[[model]]\nname = \"ledger-code\"\nspec = \"L.tla\"\nconfig = \"L.cfg\"\ncommit = \"x\"\ncovers = [{ action = \"Charge\", file = \"ledger.awk\", function = \"main\" }]\n".to_string()
+            + &promise("model ledger-code"),
     ] {
         std::fs::write(dir.join("truefit.toml"), base.clone() + &toml).unwrap();
         let (_, out) = truefit_in(&dir, &["next", "--all"]);

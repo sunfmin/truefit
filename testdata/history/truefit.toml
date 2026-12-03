@@ -4,4 +4,14 @@
 
 [promises]
 sources = []      # no candidates here: the history is the evidence
+fixed_often = 2   # two fixes make a file fixed often here (the default: 3)
 # history_days = 180: the fixes are read from this many days back (the default)
+
+# The ledger's model, of its totals alone: its own spec and config, changed
+# by the same fixes, are never fixed often.
+[[model]]
+name = "ledger"
+spec = "models/Ledger.tla"
+config = "models/Ledger.cfg"
+commit = "HEAD"
+covers = [{ action = "Print", file = "totals.awk", function = "END" }]
