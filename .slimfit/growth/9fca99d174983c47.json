@@ -1,0 +1,10 @@
+{
+  "tree": "92a154c196490fcf48b6ac15a485f5a1d7e0e4df+d1fba762150c532c",
+  "lines": 121,
+  "serves": "truefit#98",
+  "considered": "kept::judge's date and issue ends and grace (shared as kept::passed; the grace's two lines left as they are), a Registered newtype with a name_line reread of truefit.toml (replaced by a Spanned name), two next hints for grace warnings (one now)",
+  "reviewer": "codex:01a23a6a-6e9d-7e81-aa31-29bdb3e6c054:default",
+  "author": "claude-code:d820ecc4-e13b-564e-a8ff-d776fe15a1c4:opus",
+  "cut": "In src/kept.rs, reuse the existing `kept` grace calculation for `why`, passing the registration span and configured duration while preserving each reason’s diagnostics. In src/promise.rs and src/config.rs, put `toml::Spanned` on the `name` field and blame the line at the start of its value, removing `Registered` and the TOML reread in `name_line`. In src/promise.rs, reuse the parsed checks for the cheaper-check decision and combine the two grace-warning scans into one that points to the relevant end fields. Review was limited to the supplied diff because workspace access was unavailable.",
+  "answer": "Made: name is toml::Spanned and its span is blamed directly (Registered and name_line removed); the two warning hints are one. Shared kept's and why's date-or-issue end as kept::passed. Not made: the grace itself is two lines (changed day + days, filtered to today) in each; their messages and outputs differ (kept writes suggest, why does not), so a shared helper adds more than it removes. Promise::cheaper parses checks itself because model_owed has no parsed list; status's own list would save one call, no lines."
+}
