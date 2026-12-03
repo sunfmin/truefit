@@ -72,11 +72,8 @@ pub fn judge(root: &Path, p: &Promise, reason: &str, report: &mut Value) -> (&'s
     let today = date::days(&date::today()).unwrap_or(0);
     let ended = |end: String| format!("its `kept` ended: {end}; it was kept because: {reason}");
     if let Some(d) = &p.kept_until {
-        if today > date::days(d).unwrap_or(0) {
-            return (
-                "unchecked",
-                ended(format!("kept until {d}, which has passed")),
-            );
+        if let Some(how) = passed(root, d, report) {
+            return ("unchecked", ended(format!("kept until {how}")));
         }
         report["until"] = d.as_str().into();
     }
@@ -85,12 +82,12 @@ pub fn judge(root: &Path, p: &Promise, reason: &str, report: &mut Value) -> (&'s
             return ("unchecked", ended(format!("{f} exists (`{glob}`)")));
         }
     }
-    if let Some(i) = &p.kept_until_issue {
-        match closed(root, i) {
-            Ok(true) => return ("unchecked", ended(format!("{i} is closed"))),
-            Ok(false) => {}
-            Err(e) => report["note"] = format!("{e}: whether {i} is closed is not read").into(),
-        }
+    if let Some(how) = p
+        .kept_until_issue
+        .as_ref()
+        .and_then(|i| passed(root, i, report))
+    {
+        return ("unchecked", ended(how));
     }
     if has_end(p) || p.kept_forever {
         return ("kept", reason.into());
@@ -164,24 +161,14 @@ pub fn why_ended(root: &Path, p: &Registered, grace: u64, report: &mut Value) ->
     if p.why_forever {
         return None;
     }
-    let today = date::days(&date::today()).unwrap_or(0);
-    let ended =
-        |end: String| format!("{needs}; its `why` for a cheaper check ended: {end}; it was: {why}");
     if let Some(u) = &p.why_until {
-        if let Some(d) = date::days(u) {
-            if today > d {
-                return Some(ended(format!("why_until {u} has passed")));
-            }
-        } else {
-            match closed(root, u) {
-                Ok(true) => return Some(ended(format!("{u} is closed"))),
-                Ok(false) => {}
-                Err(e) => report["note"] = format!("{e}: whether {u} is closed is not read").into(),
-            }
-        }
         report["why_until"] = u.as_str().into();
-        return None;
+        let how = passed(root, u, report)?;
+        return Some(format!(
+            "{needs}; its `why` for a cheaper check ended: why_until {how}; it was: {why}"
+        ));
     }
+    let today = date::days(&date::today()).unwrap_or(0);
     let registered = name_line(root, p.span()).and_then(|span| changed(root, span));
     let ends = "`why_until = \"<YYYY-MM-DD | checkout#n>\"` the day or issue a model or sim will exist by, or `why_forever = true` with a `why` that says why no order can break it (one step at a time under a lock, a single thread)";
     match registered
@@ -204,21 +191,36 @@ pub fn why_ended(root: &Path, p: &Registered, grace: u64, report: &mut Value) ->
     }
 }
 
+/// How an end, a date or an issue, has passed (`<date>, which has passed`,
+/// `<issue> is closed`), or None while it holds; an issue whose state cannot
+/// be read holds, with a `note` in `report`.
+fn passed(root: &Path, end: &str, report: &mut Value) -> Option<String> {
+    if let Some(d) = date::days(end) {
+        let today = date::days(&date::today()).unwrap_or(0);
+        return (today > d).then(|| format!("{end}, which has passed"));
+    }
+    match closed(root, end) {
+        Ok(closed) => closed.then(|| format!("{end} is closed")),
+        Err(e) => {
+            report["note"] = format!("{e}: whether {end} is closed is not read").into();
+            None
+        }
+    }
+}
+
 /// The bytes of a `[[promise]]`'s `name` line, within its table's `span`.
 fn name_line(root: &Path, span: std::ops::Range<usize>) -> Option<std::ops::Range<usize>> {
     let text = std::fs::read_to_string(root.join(CONFIG)).ok()?;
     let mut at = span.start;
-    for line in text.get(span.clone())?.split_inclusive('\n') {
-        let key = line.trim_start();
-        if key
-            .strip_prefix("name")
-            .is_some_and(|r| r.trim_start().starts_with('='))
-        {
-            return Some(at..at + line.trim_end().len());
-        }
+    text.get(span)?.split_inclusive('\n').find_map(|line| {
+        let start = at;
         at += line.len();
-    }
-    None
+        let value = line.trim_start().strip_prefix("name")?;
+        value
+            .trim_start()
+            .starts_with('=')
+            .then(|| start..start + line.trim_end().len())
+    })
 }
 
 /// Whether a promise names an end of its `kept`.

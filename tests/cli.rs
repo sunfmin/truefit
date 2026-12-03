@@ -2874,7 +2874,10 @@ fn a_concurrent_promises_why_holds_for_its_grace_from_registration_then_needs_an
     let toml = std::fs::read_to_string(dir.join("truefit.toml")).unwrap();
     std::fs::write(
         dir.join("truefit.toml"),
-        toml.replace("drives every crash point", "no sim exists yet"),
+        // The lines around its name changed today; its name did not.
+        toml.replace("drives every crash point", "no sim exists yet")
+            .replace("printf 'redelivered", "printf 'other\\nredelivered")
+            .replace("[[promise]]", "[[promise]] # registered"),
     )
     .unwrap();
     let (code, out) = truefit_in(&dir, &["promise"]);
