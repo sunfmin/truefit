@@ -208,6 +208,15 @@
       "function": "check_backed (closure)",
       "hash": "52133ff79117ff7d",
       "reason": "The error path of rerunning a kept counterexample: it is taken only when check_config's host faults (the scratch write above) or saving the counterexample's record fails on the host; reaching it needs a real TLC run plus an unwritable record or temp directory, which a fast test cannot make portably; dropping the ? would lose the fault."
+    },
+    {
+      "suite": "rust",
+      "file": "src/model.rs",
+      "start": 707,
+      "end": 711,
+      "function": "check_trace (closure)",
+      "hash": "82941f343a88e3e0",
+      "reason": "The fault for a failed write of TruefitTrace.tla/.cfg into the scratch directory tlc::workdir just made inside check_trace's run closure: only the host fails it (disk full, temp dir removed mid-run); no fast test can make a fresh directory unwritable without injecting the filesystem, and reaching check_trace needs the installed TLC jar; the sibling span in check_config (539-543) is kept for the same reason; dropping it would leave a panic or a lost error."
     }
   ],
   "measured": {
