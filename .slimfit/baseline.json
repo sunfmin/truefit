@@ -1,252 +1,258 @@
 {
-  "suites": {
-    "rust": {
-      "prod_lines": 4110,
-      "test_lines": 3838,
-      "tests": 88,
-      "failures": 0,
-      "test_seconds": 0.012,
-      "covered_lines": 3297,
-      "uncovered_lines": 0
-    }
-  },
-  "loosened": [],
   "kept": [
     {
-      "suite": "rust",
-      "test": "truefit::cli::sim_catches_a_nondeterministic_simulation_at_the_first_step_that_differs",
       "hash": "bacaddf74c2424da",
-      "reason": "Swaps in ./sim-nondeterministic; folding it into the deterministic sim test changes the kept seeds and next counts that test checks."
+      "reason": "Swaps in ./sim-nondeterministic; folding it into the deterministic sim test changes the kept seeds and next counts that test checks.",
+      "suite": "rust",
+      "test": "truefit::cli::sim_catches_a_nondeterministic_simulation_at_the_first_step_that_differs"
     },
     {
-      "suite": "rust",
-      "test": "truefit::cli::sim_finds_the_sample_bug_keeps_its_seed_and_reruns_it_step_for_step",
       "hash": "4ca7a398f72f40b5",
-      "reason": "Its seed/rerun/forget assertions are not in the promise test, which renames the promise and marks it; folding those in changes the toml and the next counts this test checks."
+      "reason": "Its seed/rerun/forget assertions are not in the promise test, which renames the promise and marks it; folding those in changes the toml and the next counts this test checks.",
+      "suite": "rust",
+      "test": "truefit::cli::sim_finds_the_sample_bug_keeps_its_seed_and_reruns_it_step_for_step"
     },
     {
-      "suite": "rust",
-      "test": "truefit::cli::a_fault_case_the_real_program_cannot_produce_here_is_not_run_with_what_it_needs",
       "hash": "16c674a58a78bc8b",
-      "reason": "Its own truefit.toml (an unreachable fault case); the unwritable-record test makes .truefit a file, which would break this one's record checks."
+      "reason": "Its own truefit.toml (an unreachable fault case); the unwritable-record test makes .truefit a file, which would break this one's record checks.",
+      "suite": "rust",
+      "test": "truefit::cli::a_fault_case_the_real_program_cannot_produce_here_is_not_run_with_what_it_needs"
     },
     {
-      "suite": "rust",
-      "test": "truefit::cli::a_case_dir_is_copied_whole_and_one_missing_cannot_run",
       "hash": "34646b590547daea",
-      "reason": "Its own truefit.toml (case dirs, a non-executable stand-in); merging configs shifts stand-in indices and the cannot-run test's next message."
+      "reason": "Its own truefit.toml (case dirs, a non-executable stand-in); merging configs shifts stand-in indices and the cannot-run test's next message.",
+      "suite": "rust",
+      "test": "truefit::cli::a_case_dir_is_copied_whole_and_one_missing_cannot_run"
     },
     {
-      "suite": "rust",
-      "test": "truefit::bin/truefit::promise::tests::words_match_whole_and_in_any_case",
       "hash": "37d98e422611b2ee",
-      "reason": "Its 10 has_any cases (whole-word English, any case, hyphen-joined words, CJK substring matches and non-matches) and 2 same_name asserts are checked by no other test; the other_test only runs this code on the way to a stale-model task and asserts none of these outcomes. A merge would fold a pure table into a git-repo integration test in another crate target, hiding which behaviour failed."
+      "reason": "Its 10 has_any cases (whole-word English, any case, hyphen-joined words, CJK substring matches and non-matches) and 2 same_name asserts are checked by no other test; the other_test only runs this code on the way to a stale-model task and asserts none of these outcomes. A merge would fold a pure table into a git-repo integration test in another crate target, hiding which behaviour failed.",
+      "suite": "rust",
+      "test": "truefit::bin/truefit::promise::tests::words_match_whole_and_in_any_case"
     },
     {
-      "suite": "rust",
-      "test": "truefit::cli::a_model_past_its_limit_is_timed_out",
       "hash": "fb744cd455104c14",
-      "reason": "Its assertions (exit 1, result 'timed out', output string, killed under 10s, next names smaller bounds) check a TLC run killed at its limit on its own Count spec; the symmetry test checks a passing run's state count. Setups conflict: one model cannot both time out and pass."
+      "reason": "Its assertions (exit 1, result 'timed out', output string, killed under 10s, next names smaller bounds) check a TLC run killed at its limit on its own Count spec; the symmetry test checks a passing run's state count. Setups conflict: one model cannot both time out and pass.",
+      "suite": "rust",
+      "test": "truefit::cli::a_model_past_its_limit_is_timed_out"
     },
     {
-      "suite": "rust",
-      "test": "truefit::cli::model_states_are_tlcs_distinct_states_under_symmetry",
       "hash": "51c44efc4797e13d",
-      "reason": "It asserts states 2002 and depth 46 under SYMMETRY and seconds > 0 on the symmetry sample; the pinned-TLC test checks the queue sample (7 states, traces, temp dir). No assertion maps; the two samples are different models, so a merge pays both TLC runs anyway and would hide which behaviour failed."
+      "reason": "It asserts states 2002 and depth 46 under SYMMETRY and seconds > 0 on the symmetry sample; the pinned-TLC test checks the queue sample (7 states, traces, temp dir). No assertion maps; the two samples are different models, so a merge pays both TLC runs anyway and would hide which behaviour failed.",
+      "suite": "rust",
+      "test": "truefit::cli::model_states_are_tlcs_distinct_states_under_symmetry"
     },
     {
-      "suite": "rust",
-      "test": "truefit::cli::a_stand_in_without_faults_is_asked_for_them_until_marked_and_again_once_it_changes",
       "hash": "62f705441eb481bc",
-      "reason": "Its assertions (only plutil-wrong asked since plutil declares faults, files with truefit.toml, accept command, 64-char sha, a changed stand-in re-asked with 'changed since' and the kept why) are on the plutil sample; the beside-wrapper test checks the steps naming the real program behind a wrapper. None maps; setups (sample vs config) conflict."
+      "reason": "Its assertions (only plutil-wrong asked since plutil declares faults, files with truefit.toml, accept command, 64-char sha, a changed stand-in re-asked with 'changed since' and the kept why) are on the plutil sample; the beside-wrapper test checks the steps naming the real program behind a wrapper. None maps; setups (sample vs config) conflict.",
+      "suite": "rust",
+      "test": "truefit::cli::a_stand_in_without_faults_is_asked_for_them_until_marked_and_again_once_it_changes"
     },
     {
-      "suite": "rust",
-      "test": "truefit::cli::next_gives_nothing_once_every_tie_is_fresh",
       "hash": "4a91fd8585a82274",
-      "reason": "Its assertions (globbed standins incl. a missing dir, differing-case counted then cleared with its .differ.json removed, a 30-day-old pass still fresh, empty tasks, the 'in no git repo' note, next 'nothing', null task) are not in the wrapper test, which checks wrapper/run-word attribution. Folding the fresh date and globs into it changes what it checks."
+      "reason": "Its assertions (globbed standins incl. a missing dir, differing-case counted then cleared with its .differ.json removed, a 30-day-old pass still fresh, empty tasks, the 'in no git repo' note, next 'nothing', null task) are not in the wrapper test, which checks wrapper/run-word attribution. Folding the fresh date and globs into it changes what it checks.",
+      "suite": "rust",
+      "test": "truefit::cli::next_gives_nothing_once_every_tie_is_fresh"
     },
     {
-      "suite": "rust",
-      "test": "truefit::cli::model_checks_the_sample_with_the_pinned_tlc_two_at_once_each_in_its_own_temp_dir_and_names_a_broken_property",
-      "kind": "slow-test",
       "hash": "bc02ab285561d95f",
+      "kind": "slow-test",
+      "reason": "its time is 16 real TLC runs (JVMs): two truefit model runs at once against the real TLC temp-dir race (truefit#15), then a real counterexample and a real parse failure; each already C1-only and loading TLC's classes from a shared CDS archive (6.10s -> 5.47s, truefit#60)",
       "seconds": 5.473000000000001,
+      "suite": "rust",
       "suite_seconds": 23.106,
-      "reason": "its time is 16 real TLC runs (JVMs): two truefit model runs at once against the real TLC temp-dir race (truefit#15), then a real counterexample and a real parse failure; each already C1-only and loading TLC's classes from a shared CDS archive (6.10s -> 5.47s, truefit#60)"
+      "test": "truefit::cli::model_checks_the_sample_with_the_pinned_tlc_two_at_once_each_in_its_own_temp_dir_and_names_a_broken_property"
     },
     {
-      "suite": "rust",
-      "test": "truefit::cli::a_model_holds_its_committed_traces_an_accept_allowed_and_a_reject_that_breaks_the_promise",
-      "kind": "slow-test",
       "hash": "a4f8f11a45da1763",
+      "kind": "slow-test",
+      "reason": "Its time is 12 real TLC runs in 3 truefit model calls, each a verdict only real TLC gives: a weakened property that lets the reject trace through, a too-strict guard that disallows the accept trace, and a reject trace breaking TypeOK not AppliedOnce; the no-reject-trace case already moved to the stand-in TLC bound test.",
       "seconds": 4.685,
+      "suite": "rust",
       "suite_seconds": 22.896,
-      "reason": "Its time is 12 real TLC runs in 3 truefit model calls, each a verdict only real TLC gives: a weakened property that lets the reject trace through, a too-strict guard that disallows the accept trace, and a reject trace breaking TypeOK not AppliedOnce; the no-reject-trace case already moved to the stand-in TLC bound test."
+      "test": "truefit::cli::a_model_holds_its_committed_traces_an_accept_allowed_and_a_reject_that_breaks_the_promise"
     },
     {
-      "suite": "rust",
-      "test": "truefit::cli::a_models_checks_run_at_most_the_bound_at_once_and_answer_as_one_at_a_time",
       "hash": "a60472ba0f26f406",
-      "reason": "Its assertions (at most the bound of JVMs alive at once, more than one at once, answers in trace order, bound+4 runs) need a stand-in java that logs its liveness; the other test runs the real TLC and checks no concurrency. Folding it in would swap real TLC for a stand-in or the reverse, changing what one of them checks."
+      "reason": "Its assertions (at most the bound of JVMs alive at once, more than one at once, answers in trace order, bound+4 runs) need a stand-in java that logs its liveness; the other test runs the real TLC and checks no concurrency. Folding it in would swap real TLC for a stand-in or the reverse, changing what one of them checks.",
+      "suite": "rust",
+      "test": "truefit::cli::a_models_checks_run_at_most_the_bound_at_once_and_answer_as_one_at_a_time"
     },
     {
-      "suite": "rust",
-      "test": "truefit::bin/truefit::sim::tests::difference_names_the_first_line_that_differs",
       "hash": "82fc8041e7492721",
-      "reason": "the sim CLI test only runs difference(); none of its assertions (null on equal runs, line/then/now at the first differing line, now:null when the later run is shorter) is checked on the same setup there, and the shorter-run case needs a simulation whose second run ends early, a setup that would change what the CLI test checks"
+      "reason": "the sim CLI test only runs difference(); none of its assertions (null on equal runs, line/then/now at the first differing line, now:null when the later run is shorter) is checked on the same setup there, and the shorter-run case needs a simulation whose second run ends early, a setup that would change what the CLI test checks",
+      "suite": "rust",
+      "test": "truefit::bin/truefit::sim::tests::difference_names_the_first_line_that_differs"
     },
     {
-      "suite": "rust",
-      "test": "truefit::bin/truefit::sim::tests::new_seeds_differ_and_stay_below_2_32",
       "hash": "2ca5ee73dc9b3f18",
-      "reason": "sim_runs_20_new_seeds_by_default asserts only that 20 seeds ran; that seeds stay below 2^32, that 50 are distinct, and that new_seed is a pure function of (base, n) are asserted nowhere else, and a binary run draws its base from entropy so it cannot check them"
+      "reason": "sim_runs_20_new_seeds_by_default asserts only that 20 seeds ran; that seeds stay below 2^32, that 50 are distinct, and that new_seed is a pure function of (base, n) are asserted nowhere else, and a binary run draws its base from entropy so it cannot check them",
+      "suite": "rust",
+      "test": "truefit::bin/truefit::sim::tests::new_seeds_differ_and_stay_below_2_32"
     },
     {
-      "suite": "rust",
-      "test": "truefit::cli::a_stand_in_behind_a_wrapper_is_the_run_word_under_standins",
       "hash": "f57dde79e1661b04",
-      "reason": "No assertion maps: it checks a wrapped stand-in's run word in next's tasks and that its no_faults sha256 tracks the stand-in, not the wrapper; the overlapping test checks fact_limit timeouts killing a ready/version command's children. Their truefit.toml setups conflict (wrapper + fake scripts vs. hanging ready/version), and a merge would hide which behaviour failed."
+      "reason": "No assertion maps: it checks a wrapped stand-in's run word in next's tasks and that its no_faults sha256 tracks the stand-in, not the wrapper; the overlapping test checks fact_limit timeouts killing a ready/version command's children. Their truefit.toml setups conflict (wrapper + fake scripts vs. hanging ready/version), and a merge would hide which behaviour failed.",
+      "suite": "rust",
+      "test": "truefit::cli::a_stand_in_behind_a_wrapper_is_the_run_word_under_standins"
     },
     {
-      "suite": "rust",
-      "test": "truefit::cli::a_counterexample_beyond_the_committed_config_is_kept_rerun_and_asked_for_until_fixed_or_marked",
-      "kind": "slow-test",
       "hash": "3ad903d9a7d5521c",
-      "seconds": 4.625,
-      "suite_seconds": 30.446,
-      "reason": "Its time is real TLC: 8 JVM runs at ~0.3 s CPU each (no --keep, --keep, then three `truefit model` runs each of the committed config and the kept counterexample: unmarked, marked not, fixed) and one real 1 s --limit timeout (~0.87 s CPU, the --config branch's 'larger --limit' next, distinct from the committed-config timeout test). Each run checks a distinct branch against the real program; the JVM is already C1 + CDS and the model already tiny (Max 3/6)."
-    },
-    {
-      "suite": "rust",
-      "test": "truefit::cli::next_gives_each_kind_of_task_once_on_the_sample_with_its_evidence",
-      "hash": "aaa3a4a0306b5e26",
-      "reason": "Runs on the plutil sample (no-contract, differing-case, a stale-but-agreeing note); next_gives_nothing_once_every_tie_is_fresh uses a one-stand-in echo config and asserts none of these: setups conflict"
-    },
-    {
-      "suite": "rust",
-      "test": "truefit::cli::a_version_or_ready_command_past_fact_limit_is_killed_with_its_children_and_named",
-      "hash": "432d2f1e172b54d5",
-      "reason": "Asserts fact_limit on ready/version commands: kills, children reaped, notes and contract --real's not run/version; the other test checks a case's ready failing in next's real run, nothing of fact_limit; merging would hide which timeout failed"
-    },
-    {
-      "suite": "rust",
-      "test": "truefit::cli::a_stand_in_a_wrapper_runs_from_beside_itself_is_named_by_its_file_name",
-      "hash": "4a056ef3f6166b98",
-      "reason": "Asserts a wrapper's stand-in is named by its file name and real-y/other-wrap in steps; the other test asserts a case that cannot run here; no assertion maps and setups differ"
-    },
-    {
-      "suite": "rust",
-      "test": "truefit::cli::a_real_run_in_next_past_real_limit_is_killed_and_the_contract_stays_stale",
-      "hash": "a765fe996ca752d6",
-      "reason": "Asserts real_limit kills next's real run and its child within 3 s; the other test asserts a not-ready case's needs; distinct behaviour, separate failure names"
-    },
-    {
-      "suite": "rust",
-      "test": "truefit::cli::a_real_run_whose_record_cannot_be_written_fails",
-      "hash": "5b019f5626fc6e1e",
-      "reason": "Asserts a record that cannot be written fails contract --real and the default compare; the other test asserts a stand-in binary that cannot run; different setups and outcomes"
-    },
-    {
-      "suite": "rust",
-      "test": "truefit::cli::a_reject_trace_that_ends_owing_breaks_a_leads_to_property_and_backs_its_promise",
       "kind": "slow-test",
+      "reason": "Its time is real TLC: 8 JVM runs at ~0.3 s CPU each (no --keep, --keep, then three `truefit model` runs each of the committed config and the kept counterexample: unmarked, marked not, fixed) and one real 1 s --limit timeout (~0.87 s CPU, the --config branch's 'larger --limit' next, distinct from the committed-config timeout test). Each run checks a distinct branch against the real program; the JVM is already C1 + CDS and the model already tiny (Max 3/6).",
+      "seconds": 4.625,
+      "suite": "rust",
+      "suite_seconds": 30.446,
+      "test": "truefit::cli::a_counterexample_beyond_the_committed_config_is_kept_rerun_and_asked_for_until_fixed_or_marked"
+    },
+    {
+      "hash": "aaa3a4a0306b5e26",
+      "reason": "Runs on the plutil sample (no-contract, differing-case, a stale-but-agreeing note); next_gives_nothing_once_every_tie_is_fresh uses a one-stand-in echo config and asserts none of these: setups conflict",
+      "suite": "rust",
+      "test": "truefit::cli::next_gives_each_kind_of_task_once_on_the_sample_with_its_evidence"
+    },
+    {
+      "hash": "432d2f1e172b54d5",
+      "reason": "Asserts fact_limit on ready/version commands: kills, children reaped, notes and contract --real's not run/version; the other test checks a case's ready failing in next's real run, nothing of fact_limit; merging would hide which timeout failed",
+      "suite": "rust",
+      "test": "truefit::cli::a_version_or_ready_command_past_fact_limit_is_killed_with_its_children_and_named"
+    },
+    {
+      "hash": "4a056ef3f6166b98",
+      "reason": "Asserts a wrapper's stand-in is named by its file name and real-y/other-wrap in steps; the other test asserts a case that cannot run here; no assertion maps and setups differ",
+      "suite": "rust",
+      "test": "truefit::cli::a_stand_in_a_wrapper_runs_from_beside_itself_is_named_by_its_file_name"
+    },
+    {
+      "hash": "a765fe996ca752d6",
+      "reason": "Asserts real_limit kills next's real run and its child within 3 s; the other test asserts a not-ready case's needs; distinct behaviour, separate failure names",
+      "suite": "rust",
+      "test": "truefit::cli::a_real_run_in_next_past_real_limit_is_killed_and_the_contract_stays_stale"
+    },
+    {
+      "hash": "5b019f5626fc6e1e",
+      "reason": "Asserts a record that cannot be written fails contract --real and the default compare; the other test asserts a stand-in binary that cannot run; different setups and outcomes",
+      "suite": "rust",
+      "test": "truefit::cli::a_real_run_whose_record_cannot_be_written_fails"
+    },
+    {
+      "kind": "slow-test",
+      "reason": "Its time is real TLC: 10 JVM runs (~0.4 s CPU each, already C1 + CDS, a 3-state model). Owing run: model, accept trace (needed for the promise's 'checked'), reject trace vs Next, vs the config's invariants and properties together, then each property alone (Sane, which holds, skipped; Moves named): the loop that names the first broken temporal property. Served-late run: a second truefit model (model + accept, unavoidable: --trace checks Next only), reject vs Next and vs properties, which breaks none. Each run checks a distinct branch against the real TLC.",
       "seconds": 4.233,
+      "suite": "rust",
       "suite_seconds": 37.546,
-      "reason": "Its time is real TLC: 10 JVM runs (~0.4 s CPU each, already C1 + CDS, a 3-state model). Owing run: model, accept trace (needed for the promise's 'checked'), reject trace vs Next, vs the config's invariants and properties together, then each property alone (Sane, which holds, skipped; Moves named): the loop that names the first broken temporal property. Served-late run: a second truefit model (model + accept, unavoidable: --trace checks Next only), reject vs Next and vs properties, which breaks none. Each run checks a distinct branch against the real TLC."
+      "test": "truefit::cli::a_reject_trace_that_ends_owing_breaks_a_leads_to_property_and_backs_its_promise"
+    },
+    {
+      "hash": "255d30a20ac2c152",
+      "reason": "Its one assertion, a reject trace breaking an action property ([][A => B]_vars, a PROPERTY) named in breaks at its step, maps to none in the sample test: the sample's AppliedOnce is an invariant, so that test never reads an action property's violation (truefit#109). Folding one into the shared sample model changes what the sample and its test check.",
+      "suite": "rust",
+      "test": "truefit::cli::a_reject_trace_whose_step_breaks_an_action_property_breaks_it"
     }
   ],
   "kept_files": [
     {
-      "suite": "rust",
-      "file": "src/model.rs",
-      "prod_lines": 896,
       "commits_90d": 11,
       "commits_total": 11,
-      "reason": "Deep already: ~10 public items (Model, faults, run, unbacked, unreached, files, tasks, TRACES, TLC_VERSION, sha256) front ~900 lines of pinned TLC install, run under a limit, parallel accept/reject trace checks, generated trace modules and TLC output reading; callers (main, contract, promise, next, history) each use one or two. Tests cross the CLI against real TLC; unit tests only hit pure internal seams (TLC output, TLA+ values, config sections). Splitting TLC output/trace generation into modules would spread one concept, not deepen it. Removed one stale doc line."
+      "file": "src/model.rs",
+      "prod_lines": 896,
+      "reason": "Deep already: ~10 public items (Model, faults, run, unbacked, unreached, files, tasks, TRACES, TLC_VERSION, sha256) front ~900 lines of pinned TLC install, run under a limit, parallel accept/reject trace checks, generated trace modules and TLC output reading; callers (main, contract, promise, next, history) each use one or two. Tests cross the CLI against real TLC; unit tests only hit pure internal seams (TLC output, TLA+ values, config sections). Splitting TLC output/trace generation into modules would spread one concept, not deepen it. Removed one stale doc line.",
+      "suite": "rust"
     },
     {
-      "suite": "rust",
-      "file": "src/model.rs",
-      "prod_lines": 631,
       "commits_90d": 24,
       "commits_total": 24,
-      "reason": "Deep enough, one landing after truefit#62 moved TLC (install, JVM, run, output, TLA+ values) into tlc.rs. Its interface is seven items (Model, faults, run, unbacked, unreached, files, tasks, plus TRACES) over what a model means to truefit: the [[model]] declaration and its faults, a check backed by committed accept/reject traces run on a bounded pool, the trace module built from records, the inputs digest and record that back a promise, and stale-model tasks. Callers (config, promise, history, next, main) use only those. The only test reaches nothing private but a serde default. The 631 lines are the policy those functions decide. Moving the job pool or the trace-module builder out would add a seam with a single caller and deepen nothing. The 25 commits are mostly the split itself and the features it now hides."
+      "file": "src/model.rs",
+      "prod_lines": 631,
+      "reason": "Deep enough, one landing after truefit#62 moved TLC (install, JVM, run, output, TLA+ values) into tlc.rs. Its interface is seven items (Model, faults, run, unbacked, unreached, files, tasks, plus TRACES) over what a model means to truefit: the [[model]] declaration and its faults, a check backed by committed accept/reject traces run on a bounded pool, the trace module built from records, the inputs digest and record that back a promise, and stale-model tasks. Callers (config, promise, history, next, main) use only those. The only test reaches nothing private but a serde default. The 631 lines are the policy those functions decide. Moving the job pool or the trace-module builder out would add a seam with a single caller and deepen nothing. The 25 commits are mostly the split itself and the features it now hides.",
+      "suite": "rust"
     },
     {
-      "suite": "rust",
-      "file": "src/promise.rs",
-      "prod_lines": 360,
       "commits_90d": 19,
       "commits_total": 19,
-      "reason": "Deep enough. Its interface is what config, main, next, kept, history, sim and model need of a promise and no more: the [promises] and [[promise]] declarations (Sources, Promise with checks()), their faults, run, tasks, MARKS and same_name; each caller uses one or two. Behind it is the policy of what a promise is to truefit: the check ladder, the concurrent rule needing sim and model, status (kept/unchecked/unreached/unbacked/checked) from sim, model, contract and kept, the candidate sentences in English, Chinese and Japanese, their marks, and the tasks next lists. The 360 lines are that policy and its agent-facing prose. It was already cut where it had a separable concept: prose (sentences, words, hash) and kept (a kept promise's end and grace) live in their own modules. Promise's kept_* fields are pub only for kept.rs, and a nested Kept struct would need serde(flatten), which deny_unknown_fields refuses. The one unit test reaches nothing private but the word lists, against prose::has_any. The 19 commits are features (CJK candidates, kept ends, unbacked models) and the splits themselves, not churn of one seam."
+      "file": "src/promise.rs",
+      "prod_lines": 360,
+      "reason": "Deep enough. Its interface is what config, main, next, kept, history, sim and model need of a promise and no more: the [promises] and [[promise]] declarations (Sources, Promise with checks()), their faults, run, tasks, MARKS and same_name; each caller uses one or two. Behind it is the policy of what a promise is to truefit: the check ladder, the concurrent rule needing sim and model, status (kept/unchecked/unreached/unbacked/checked) from sim, model, contract and kept, the candidate sentences in English, Chinese and Japanese, their marks, and the tasks next lists. The 360 lines are that policy and its agent-facing prose. It was already cut where it had a separable concept: prose (sentences, words, hash) and kept (a kept promise's end and grace) live in their own modules. Promise's kept_* fields are pub only for kept.rs, and a nested Kept struct would need serde(flatten), which deny_unknown_fields refuses. The one unit test reaches nothing private but the word lists, against prose::has_any. The 19 commits are features (CJK candidates, kept ends, unbacked models) and the splits themselves, not churn of one seam.",
+      "suite": "rust"
     },
     {
-      "suite": "rust",
-      "file": "src/contract.rs",
-      "prod_lines": 719,
       "commits_90d": 31,
       "commits_total": 31,
-      "reason": "Deep enough, again: callers see five items (run: the whole check, stand-in only or real; faults: config validation; tasks: what next lists; without_faults for promise; Standin::programs) over 719 lines of policy: case dirs, process spawning under fact_limit and real_limit, fault env, normalisation, comparison, the .truefit record/differ files, staleness by date and version, and next's own bounded real run that turns a stale contract into a note, a differing-case task or a stale task. Growth since the last keep (464 lines) is truefit#84 moving contract's tasks here, as model, promise, sim and history keep theirs, plus truefit#94's real run in next and truefit#100's nothing-declared answer: features, not a shallow seam. Splitting tasks out would break that one-module-per-concept convention and add a seam whose only caller is next; real_run is already the one run both check_real and tasks share. Unit tests stay on pure internal seams (normalise, differ); the rest is tested through the binary."
+      "file": "src/contract.rs",
+      "prod_lines": 719,
+      "reason": "Deep enough, again: callers see five items (run: the whole check, stand-in only or real; faults: config validation; tasks: what next lists; without_faults for promise; Standin::programs) over 719 lines of policy: case dirs, process spawning under fact_limit and real_limit, fault env, normalisation, comparison, the .truefit record/differ files, staleness by date and version, and next's own bounded real run that turns a stale contract into a note, a differing-case task or a stale task. Growth since the last keep (464 lines) is truefit#84 moving contract's tasks here, as model, promise, sim and history keep theirs, plus truefit#94's real run in next and truefit#100's nothing-declared answer: features, not a shallow seam. Splitting tasks out would break that one-module-per-concept convention and add a seam whose only caller is next; real_run is already the one run both check_real and tasks share. Unit tests stay on pure internal seams (normalise, differ); the rest is tested through the binary.",
+      "suite": "rust"
     },
     {
-      "suite": "rust",
-      "file": "src/contract.rs",
-      "prod_lines": 464,
       "commits_90d": 17,
       "commits_total": 17,
-      "reason": "Deep enough: callers see run (the whole contract check, real or stand-in only), faults (config validation), without_faults, version and the two record paths; behind them sit case dirs, process spawning, fault env, normalisation, comparison and the .truefit record/differ writes. Unit tests stay on internal seams (normalise, differ). The 90-day churn is features (faults, ready/needs, no_faults) plus truefit#32's move of config, host and date out of it; no pass-through or shallow piece is left to move."
+      "file": "src/contract.rs",
+      "prod_lines": 464,
+      "reason": "Deep enough: callers see run (the whole contract check, real or stand-in only), faults (config validation), without_faults, version and the two record paths; behind them sit case dirs, process spawning, fault env, normalisation, comparison and the .truefit record/differ writes. Unit tests stay on internal seams (normalise, differ). The 90-day churn is features (faults, ready/needs, no_faults) plus truefit#32's move of config, host and date out of it; no pass-through or shallow piece is left to move.",
+      "suite": "rust"
     },
     {
-      "suite": "rust",
-      "file": "src/sim.rs",
-      "prod_lines": 407,
       "commits_90d": 13,
       "commits_total": 13,
-      "reason": "Deep enough. Callers see six items: Sim ([sim] in config), run(Ask) for main (seeded runs, a seed, forget), tasks for next, failing and file for history, unreached for promise, each caller using one or two. Behind them are ~400 lines of one concept: running the simulation from a seed, keeping a failing seed's record and rerunning it, telling nondeterminism (two runs unalike) from changed code (two alike, replacing the kept steps), the reach record promise reads, and new seeds from splitmix64. The kept record's shape stays private (GLOSSARY: other modules ask sim::failing, sim::file, sim::tasks). The 13 commits in 90 days are mostly other concepts moved out to their homes (config, host, date, glob, history's own failing-seed tasks), which narrowed this interface, not churn of one seam. Unit tests hit only pure internals (difference, new_seed); the rest is tested through the binary. Splitting the rerun/fresh logic or the reach record into modules would add seams with one caller and deepen nothing."
-    }
-  ],
-  "kept_spans": [
-    {
-      "suite": "rust",
-      "file": "src/model.rs",
-      "start": 539,
-      "end": 543,
-      "function": "check_config (closure)",
-      "hash": "a73ddfc6a5cfe4b2",
-      "reason": "The fault for a failed write of the spec copy and config into the scratch directory check_config just made: only the host fails it (disk full, temp dir removed mid-run); no fast test can make a fresh directory unwritable without injecting the filesystem, and reaching check_config needs the installed TLC jar; dropping it would leave a panic or a lost error."
-    },
-    {
-      "suite": "rust",
-      "file": "src/model.rs",
-      "start": 332,
-      "end": 332,
-      "function": "check_backed (closure)",
-      "hash": "52133ff79117ff7d",
-      "reason": "The error path of rerunning a kept counterexample: it is taken only when check_config's host faults (the scratch write above) or saving the counterexample's record fails on the host; reaching it needs a real TLC run plus an unwritable record or temp directory, which a fast test cannot make portably; dropping the ? would lose the fault."
-    },
-    {
-      "suite": "rust",
-      "file": "src/model.rs",
-      "start": 707,
-      "end": 711,
-      "function": "check_trace (closure)",
-      "hash": "82941f343a88e3e0",
-      "reason": "The fault for a failed write of TruefitTrace.tla/.cfg into the scratch directory tlc::workdir just made inside check_trace's run closure: only the host fails it (disk full, temp dir removed mid-run); no fast test can make a fresh directory unwritable without injecting the filesystem, and reaching check_trace needs the installed TLC jar; the sibling span in check_config (539-543) is kept for the same reason; dropping it would leave a panic or a lost error."
+      "file": "src/sim.rs",
+      "prod_lines": 407,
+      "reason": "Deep enough. Callers see six items: Sim ([sim] in config), run(Ask) for main (seeded runs, a seed, forget), tasks for next, failing and file for history, unreached for promise, each caller using one or two. Behind them are ~400 lines of one concept: running the simulation from a seed, keeping a failing seed's record and rerunning it, telling nondeterminism (two runs unalike) from changed code (two alike, replacing the kept steps), the reach record promise reads, and new seeds from splitmix64. The kept record's shape stays private (GLOSSARY: other modules ask sim::failing, sim::file, sim::tasks). The 13 commits in 90 days are mostly other concepts moved out to their homes (config, host, date, glob, history's own failing-seed tasks), which narrowed this interface, not churn of one seam. Unit tests hit only pure internals (difference, new_seed); the rest is tested through the binary. Splitting the rerun/fresh logic or the reach record into modules would add seams with one caller and deepen nothing.",
+      "suite": "rust"
     }
   ],
   "kept_levels": [
     {
-      "suite": "rust",
-      "metric": "uncovered_lines",
       "level": 36.0,
-      "reason": "The rise (13 -> 36) came from truefit#93 and #99 and was already cured by truefit#104 (fe76e24: tests for model --config's refusals and passes/broken arms, the marks reader's edge cases); the last two landings (d0739c5, a96339a) measure 13 again, the reference level. The 36 median is that cure's lag over the 5-landing window. The 13 lines left are host-only fault paths in src/model.rs (scratch-dir write faults in check_config/check_trace, a trace killed at its limit, a rerun's error path), kept as spans or of the same kind; no fast test asserts them without injecting the filesystem."
+      "metric": "uncovered_lines",
+      "reason": "The rise (13 -> 36) came from truefit#93 and #99 and was already cured by truefit#104 (fe76e24: tests for model --config's refusals and passes/broken arms, the marks reader's edge cases); the last two landings (d0739c5, a96339a) measure 13 again, the reference level. The 36 median is that cure's lag over the 5-landing window. The 13 lines left are host-only fault paths in src/model.rs (scratch-dir write faults in check_config/check_trace, a trace killed at its limit, a rerun's error path), kept as spans or of the same kind; no fast test asserts them without injecting the filesystem.",
+      "suite": "rust"
     }
   ],
+  "kept_spans": [
+    {
+      "end": 543,
+      "file": "src/model.rs",
+      "function": "check_config (closure)",
+      "hash": "a73ddfc6a5cfe4b2",
+      "reason": "The fault for a failed write of the spec copy and config into the scratch directory check_config just made: only the host fails it (disk full, temp dir removed mid-run); no fast test can make a fresh directory unwritable without injecting the filesystem, and reaching check_config needs the installed TLC jar; dropping it would leave a panic or a lost error.",
+      "start": 539,
+      "suite": "rust"
+    },
+    {
+      "end": 332,
+      "file": "src/model.rs",
+      "function": "check_backed (closure)",
+      "hash": "52133ff79117ff7d",
+      "reason": "The error path of rerunning a kept counterexample: it is taken only when check_config's host faults (the scratch write above) or saving the counterexample's record fails on the host; reaching it needs a real TLC run plus an unwritable record or temp directory, which a fast test cannot make portably; dropping the ? would lose the fault.",
+      "start": 332,
+      "suite": "rust"
+    },
+    {
+      "end": 711,
+      "file": "src/model.rs",
+      "function": "check_trace (closure)",
+      "hash": "82941f343a88e3e0",
+      "reason": "The fault for a failed write of TruefitTrace.tla/.cfg into the scratch directory tlc::workdir just made inside check_trace's run closure: only the host fails it (disk full, temp dir removed mid-run); no fast test can make a fresh directory unwritable without injecting the filesystem, and reaching check_trace needs the installed TLC jar; the sibling span in check_config (539-543) is kept for the same reason; dropping it would leave a panic or a lost error.",
+      "start": 707,
+      "suite": "rust"
+    }
+  ],
+  "loosened": [],
   "measured": {
     "rust": {
-      "uncovered_lines": 13,
-      "test_seconds": 38.891
+      "test_seconds": 38.891,
+      "uncovered_lines": 13
+    }
+  },
+  "suites": {
+    "rust": {
+      "covered_lines": 3297,
+      "failures": 0,
+      "prod_lines": 4110,
+      "test_lines": 3838,
+      "test_seconds": 0.012,
+      "tests": 88,
+      "uncovered_lines": 0
     }
   }
 }
