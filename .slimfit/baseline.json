@@ -146,6 +146,14 @@
       "test": "truefit::cli::a_real_run_whose_record_cannot_be_written_fails",
       "hash": "5b019f5626fc6e1e",
       "reason": "Asserts a record that cannot be written fails contract --real and the default compare; the other test asserts a stand-in binary that cannot run; different setups and outcomes"
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::cli::a_reject_trace_that_ends_owing_breaks_a_leads_to_property_and_backs_its_promise",
+      "kind": "slow-test",
+      "seconds": 4.233,
+      "suite_seconds": 37.546,
+      "reason": "Its time is real TLC: 10 JVM runs (~0.4 s CPU each, already C1 + CDS, a 3-state model). Owing run: model, accept trace (needed for the promise's 'checked'), reject trace vs Next, vs the config's invariants and properties together, then each property alone (Sane, which holds, skipped; Moves named): the loop that names the first broken temporal property. Served-late run: a second truefit model (model + accept, unavoidable: --trace checks Next only), reject vs Next and vs properties, which breaks none. Each run checks a distinct branch against the real TLC."
     }
   ],
   "kept_files": [
