@@ -540,11 +540,15 @@ A check is reached, or the promise is `unreached`:
   the test not listed. A line holds a name when it is the name or ends
   with it after `::`, `/` or `.`, cargo's trailing `: test` aside:
   `cli::kept_once: test` holds `kept_once`, `Suite.Case/test_two` holds
-  `test_two`. A listing that fails or runs past its bound is a fault (exit
-  2). A bare `test` names no test: the promise is `unnamed`, which does
-  not fail the exit yet, and `truefit next` gives one `name-tests` task
-  listing every such promise. Name the test that breaks when the promise
-  does; a renamed or deleted test then shows.
+  `test_two`. A name may hold commas, written as listed: from the left,
+  the longest run of comma-separated pieces that is a listed test's name
+  is one name, so `test a, b` is the test `a, b` where the suite lists it,
+  else `a` and `b`. Of a name not listed, the `why` quotes the whole check
+  and each piece not found. A listing that fails or runs past its bound is
+  a fault (exit 2). A bare `test` names no test: the promise is `unnamed`,
+  which does not fail the exit yet, and `truefit next` gives one
+  `name-tests` task listing every such promise. Name the test that breaks
+  when the promise does; a renamed or deleted test then shows.
 
 Names are compared without case and punctuation: `applied-once` is the
 model's `AppliedOnce`.

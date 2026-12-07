@@ -139,7 +139,11 @@ pub fn faults(config: &Config) -> Vec<Value> {
         faults.extend(crate::kept::why_faults(p));
         for (rung, arg) in p.checks() {
             let known = match rung {
-                "test" => arg.is_empty() || crate::suite::names(arg).all(|n| !n.is_empty()),
+                // Its shape alone, before any listing is had: no piece is empty.
+                "test" => {
+                    let names = crate::suite::names("", arg);
+                    arg.is_empty() || names.iter().all(|(n, _)| !n.is_empty())
+                }
                 "sim" => arg.is_empty(),
                 "contract" => config.standin.iter().any(|s| s.name == arg),
                 "model" => config.model.iter().any(|m| m.name == arg),

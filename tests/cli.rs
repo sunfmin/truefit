@@ -2479,7 +2479,7 @@ fn a_test_check_names_its_tests_and_truefit_finds_them_in_the_suites_listing() {
             "[[promise]]\nname = \"{name}\"\nsays = \"It never {name}.\"\nsource = \"SPEC.md:1\"\ncheck = [\"{check}\"]\n"
         )
     };
-    let listed = promise("listed", "test kept_once, test_two");
+    let listed = promise("listed", "test kept_once, raises it, last, test_two");
     let renamed = promise("renamed", "test kept_twice");
     let partly = promise("partly", "test once");
     let (bare, bare_too) = (promise("bare", "test"), promise("bare-too", "test"));
@@ -2491,7 +2491,7 @@ fn a_test_check_names_its_tests_and_truefit_finds_them_in_the_suites_listing() {
     // cargo's listing (`<path>::<name>: test`), swift's (`<Suite>/<name>`) and a count line.
     std::fs::write(
         dir.join("list-tests"),
-        "[ \"$1\" = --list ] || exit 3\nprintf 'cli::kept_once: test\\nSuite.Case/test_two\\n2 tests, 0 benchmarks\\n'\n",
+        "[ \"$1\" = --list ] || exit 3\nprintf 'cli::kept_once: test\\nSuite.Case/test_two\\nraises it, last\\n2 tests, 0 benchmarks\\n'\n",
     )
     .unwrap();
     let (code, out) = truefit_in(&dir, &["promise"]);
