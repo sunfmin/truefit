@@ -1,0 +1,7 @@
+{
+  "tree": "b85ef565c33e3eee8eaccd59509bd644d98eff5a+d1fba762150c532c",
+  "picker": "codex:01a24e91-458a-73d0-b778-55ca3039b74d:default",
+  "author": "claude-code:db832e22-9a08-50d6-b47e-bcb760d9036e:opus",
+  "none": "The only candidate returns null for every trace, which the new CLI test kills by asserting the reject trace’s result, property name, and failing step.",
+  "added_lines": 1
+}

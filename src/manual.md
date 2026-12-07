@@ -259,7 +259,8 @@ of them.
   variables keep their initial values). A property (`PROPERTY`) reads the
   trace as the whole run: its records, then nothing more, the last state
   forever; so `P ~> Q` breaks when the run ends owing, a record with `P`
-  and no `Q` in it or after it (`breaks_at`: the last record). Any that is
+  and no `Q` in it or after it (`breaks_at`: the last record); an action
+  property `[][A => B]_vars` breaks at the record whose step breaks it. Any that is
   not fails the model, `wrong` naming each trace: an accept trace
   disallowed is a guard too strict; a reject trace allowed is a model too
   permissive; one that breaks nothing, a property too weak. Fix the model or the code; never weaken the property,

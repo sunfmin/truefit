@@ -713,12 +713,13 @@ fn check_trace(
     };
     let t = run(&invariants, &properties)?;
     let read = t.read;
+    // An invariant, or an action property (`[][A]_v`), broken at one step.
     let violated = read
         .error
         .as_deref()
-        .and_then(|e| e.strip_prefix("Invariant "))
+        .and_then(|e| (e.strip_prefix("Invariant ")).or_else(|| e.strip_prefix("Action property ")))
         .and_then(|e| e.strip_suffix(" is violated."));
-    // TLC names no property it finds violated: each is run alone, to name the first.
+    // TLC names no temporal property it finds violated: each is run alone, to name the first.
     let mut property = None;
     if read.error.as_deref() == Some(TEMPORAL) {
         for p in &properties {
