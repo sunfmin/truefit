@@ -227,6 +227,14 @@
       "reason": "The fault for a failed write of TruefitTrace.tla/.cfg into the scratch directory tlc::workdir just made inside check_trace's run closure: only the host fails it (disk full, temp dir removed mid-run); no fast test can make a fresh directory unwritable without injecting the filesystem, and reaching check_trace needs the installed TLC jar; the sibling span in check_config (539-543) is kept for the same reason; dropping it would leave a panic or a lost error."
     }
   ],
+  "kept_levels": [
+    {
+      "suite": "rust",
+      "metric": "uncovered_lines",
+      "level": 36.0,
+      "reason": "The rise (13 -> 36) came from truefit#93 and #99 and was already cured by truefit#104 (fe76e24: tests for model --config's refusals and passes/broken arms, the marks reader's edge cases); the last two landings (d0739c5, a96339a) measure 13 again, the reference level. The 36 median is that cure's lag over the 5-landing window. The 13 lines left are host-only fault paths in src/model.rs (scratch-dir write faults in check_config/check_trace, a trace killed at its limit, a rerun's error path), kept as spans or of the same kind; no fast test asserts them without injecting the filesystem."
+    }
+  ],
   "measured": {
     "rust": {
       "uncovered_lines": 13,
