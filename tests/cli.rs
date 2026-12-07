@@ -1639,8 +1639,7 @@ fn a_reject_trace_that_ends_owing_breaks_a_leads_to_property_and_backs_its_promi
 fn a_reject_trace_whose_step_breaks_an_action_property_breaks_it() {
     let dir = config(
         "action-property",
-        "[[model]]\nname = \"line\"\nspec = \"Line.tla\"\nconfig = \"Line.cfg\"\nlimit = 60\ncommit = \"x\"\n\
-         covers = [{ action = \"Next\", file = \"c\", function = \"f\" }]\n\
+        "[[model]]\nname = \"line\"\nspec = \"Line.tla\"\nconfig = \"Line.cfg\"\nlimit = 60\ncommit = \"x\"\ncovers = [{ action = \"Next\", file = \"c\", function = \"f\" }]\n\
          [model.trace]\nx = \"r.state.x\"\n",
     );
     std::fs::write(

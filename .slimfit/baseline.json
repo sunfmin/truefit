@@ -2,7 +2,7 @@
   "suites": {
     "rust": {
       "prod_lines": 4110,
-      "test_lines": 3838,
+      "test_lines": 3837,
       "tests": 88,
       "failures": 0,
       "test_seconds": 0.012,
@@ -146,6 +146,12 @@
       "test": "truefit::cli::a_real_run_whose_record_cannot_be_written_fails",
       "hash": "5b019f5626fc6e1e",
       "reason": "Asserts a record that cannot be written fails contract --real and the default compare; the other test asserts a stand-in binary that cannot run; different setups and outcomes"
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::cli::a_reject_trace_whose_step_breaks_an_action_property_breaks_it",
+      "hash": "255d30a20ac2c152",
+      "reason": "Its one assertion, a reject trace breaking an action property ([][A => B]_vars, a PROPERTY) named in breaks at its step, maps to none in the sample test: the sample's AppliedOnce is an invariant, so that test never reads an action property's violation (truefit#109). Folding one into the shared sample model changes what the sample and its test check."
     }
   ],
   "kept_files": [
@@ -213,7 +219,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 13,
-      "test_seconds": 38.891
+      "test_seconds": 32.777
     }
   }
 }
