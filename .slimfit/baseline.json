@@ -210,6 +210,14 @@
       "reason": "The error path of rerunning a kept counterexample: it is taken only when check_config's host faults (the scratch write above) or saving the counterexample's record fails on the host; reaching it needs a real TLC run plus an unwritable record or temp directory, which a fast test cannot make portably; dropping the ? would lose the fault."
     }
   ],
+  "kept_levels": [
+    {
+      "suite": "rust",
+      "metric": "uncovered_lines",
+      "level": 36.0,
+      "reason": "The rise (13 -> 36) came from truefit#93 and #99 and was already cured by truefit#104 (fe76e24: tests for model --config's refusals and passes/broken arms, the marks reader's edge cases); the last two landings (d0739c5, a96339a) measure 13 again, the reference level. The 36 median is that cure's lag over the 5-landing window. The 13 lines left are host-only fault paths in src/model.rs (scratch-dir write faults in check_config/check_trace, a trace killed at its limit, a rerun's error path), kept as spans or of the same kind; no fast test asserts them without injecting the filesystem."
+    }
+  ],
   "measured": {
     "rust": {
       "uncovered_lines": 13,
