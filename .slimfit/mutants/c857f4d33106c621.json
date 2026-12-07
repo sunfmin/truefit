@@ -1,0 +1,16 @@
+{
+  "tree": "026ed92f2e2658feb17ebb6aa11089655d74b031+d1fba762150c532c",
+  "picker": "codex:01a24f53-b5c0-71f3-b67b-8462e9130f5a:default",
+  "author": "claude-code:7b4d1092-2925-5a8d-bec3-735b2a352c38:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/promise.rs:117:5: replace faults -> Vec<Value> with vec![]",
+        "why": "The added cases exercise test listing and missing names, so dropping the configuration fault for an empty comma-separated piece could go unnoticed.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 22
+}

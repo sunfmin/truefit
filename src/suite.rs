@@ -6,9 +6,24 @@ use crate::fault;
 use serde_json::Value;
 use std::path::Path;
 
-/// The names a `test` check's argument gives: `a, b` is `a` and `b`.
-pub fn names(arg: &str) -> impl Iterator<Item = &str> {
-    arg.split(',').map(str::trim)
+/// The tests a `test` check's argument names, each with whether `listed`
+/// lists it. A test's name may hold commas, so from the left each is the
+/// longest run of comma-separated pieces that is a listed test's name, or,
+/// where none is, one piece: `a, b` is `a` and `b` unless a test is `a, b`.
+pub fn names<'a>(listed: &str, arg: &'a str) -> Vec<(&'a str, bool)> {
+    let mut names = Vec::new();
+    let mut rest = Some(arg);
+    while let Some(from) = rest {
+        let commas = from.match_indices(',').map(|(i, _)| i);
+        let run = commas.chain([from.len()]).rev().find(|&end| {
+            let name = from[..end].trim();
+            listed.lines().any(|line| holds(line, name))
+        });
+        let end = run.or(from.find(',')).unwrap_or(from.len());
+        names.push((from[..end].trim(), run.is_some()));
+        rest = from.get(end + 1..);
+    }
+    names
 }
 
 /// The suite's listing, one test a line: `command` run by `sh -c` in `root`,
@@ -36,9 +51,10 @@ pub fn unlisted(listed: Option<&str>, arg: &str) -> Option<String> {
             "`test {arg}`: no `[promises] tests` lists the suite's tests, so truefit cannot see them"
         ));
     };
-    let missing: Vec<String> = names(arg)
-        .filter(|n| !listed.lines().any(|line| holds(line, n)))
-        .map(|n| format!("`{n}`"))
+    let missing: Vec<String> = names(listed, arg)
+        .iter()
+        .filter(|(_, found)| !found)
+        .map(|(n, _)| format!("`{n}`"))
         .collect();
     (!missing.is_empty()).then(|| {
         format!(
@@ -76,6 +92,25 @@ mod tests {
         ];
         for (line, name, holds) in cases {
             assert_eq!(super::holds(line, name), holds, "{line:?} holds {name:?}");
+        }
+    }
+
+    /// The suite lists `a`, `b` and one test with two commas in its name.
+    #[test]
+    fn a_name_with_commas_is_found_beside_plain_ones() {
+        let listed = "cli::a: test\nb\npkg/raises it, last, keeping the rest\n";
+        let cases = [
+            ("raises it, last, keeping the rest", None),
+            ("a, b", None),
+            ("a,b", None),
+            ("a, raises it, last, keeping the rest", None),
+            ("raises it, last, keeping the rest, b", None),
+            ("a, c", Some("`c`")),
+            ("raises it, first", Some("`raises it`, `first`")),
+        ];
+        for (arg, missing) in cases {
+            let why = missing.map(|m| format!("`test {arg}`: the suite lists no test {m}"));
+            assert_eq!(super::unlisted(Some(listed), arg), why, "{arg:?}");
         }
     }
 }
