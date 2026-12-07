@@ -188,6 +188,14 @@
       "commits_90d": 17,
       "commits_total": 17,
       "reason": "Deep enough: callers see run (the whole contract check, real or stand-in only), faults (config validation), without_faults, version and the two record paths; behind them sit case dirs, process spawning, fault env, normalisation, comparison and the .truefit record/differ writes. Unit tests stay on internal seams (normalise, differ). The 90-day churn is features (faults, ready/needs, no_faults) plus truefit#32's move of config, host and date out of it; no pass-through or shallow piece is left to move."
+    },
+    {
+      "suite": "rust",
+      "file": "src/sim.rs",
+      "prod_lines": 407,
+      "commits_90d": 13,
+      "commits_total": 13,
+      "reason": "Deep enough. Callers see six items: Sim ([sim] in config), run(Ask) for main (seeded runs, a seed, forget), tasks for next, failing and file for history, unreached for promise, each caller using one or two. Behind them are ~400 lines of one concept: running the simulation from a seed, keeping a failing seed's record and rerunning it, telling nondeterminism (two runs unalike) from changed code (two alike, replacing the kept steps), the reach record promise reads, and new seeds from splitmix64. The kept record's shape stays private (GLOSSARY: other modules ask sim::failing, sim::file, sim::tasks). The 13 commits in 90 days are mostly other concepts moved out to their homes (config, host, date, glob, history's own failing-seed tasks), which narrowed this interface, not churn of one seam. Unit tests hit only pure internals (difference, new_seed); the rest is tested through the binary. Splitting the rerun/fresh logic or the reach record into modules would add seams with one caller and deepen nothing."
     }
   ],
   "kept_spans": [
