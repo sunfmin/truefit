@@ -1632,6 +1632,56 @@ fn a_reject_trace_that_ends_owing_breaks_a_leads_to_property_and_backs_its_promi
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// An action property (`[][A => B]_vars`) is broken by a reject trace whose
+/// step breaks it, read as an invariant's violation: `breaks` names it, at
+/// that step.
+#[test]
+fn a_reject_trace_whose_step_breaks_an_action_property_breaks_it() {
+    let dir = config(
+        "action-property",
+        "[[model]]\nname = \"line\"\nspec = \"Line.tla\"\nconfig = \"Line.cfg\"\nlimit = 60\ncommit = \"x\"\n\
+         covers = [{ action = \"Next\", file = \"c\", function = \"f\" }]\n\
+         [model.trace]\nx = \"r.state.x\"\n",
+    );
+    std::fs::write(
+        dir.join("Line.tla"),
+        "---- MODULE Line ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\n\
+         Next == x' = (x + 1) % 3\n\
+         Spec == Init /\\ [][Next]_x\nTypeOK == x \\in 0..2\n\
+         OneAtATime == [][x = 0 => x' = 1]_x\n====\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("Line.cfg"),
+        "SPECIFICATION Spec\nINVARIANT TypeOK\nPROPERTY OneAtATime\n",
+    )
+    .unwrap();
+    let traces = dir.join(".truefit/traces/line");
+    for kind in ["accept", "reject"] {
+        std::fs::create_dir_all(traces.join(kind)).unwrap();
+    }
+    std::fs::write(
+        traces.join("accept/steps.jsonl"),
+        "{\"step\":1,\"state\":{\"x\":1}}\n{\"step\":2,\"state\":{\"x\":2}}\n",
+    )
+    .unwrap();
+    // From 1 to 2, then back to 0 and on to 2: the third record skips 1.
+    std::fs::write(
+        traces.join("reject/skips.jsonl"),
+        "{\"step\":1,\"state\":{\"x\":1}}\n{\"step\":2,\"state\":{\"x\":0}}\n{\"step\":3,\"state\":{\"x\":2}}\n",
+    )
+    .unwrap();
+    let (code, out) = truefit_c1_in(&dir, &["model", "line"]);
+    assert_eq!(code, Some(0), "{out:#}");
+    let reject = &out["models"][0]["traces"]["reject"][0];
+    assert_eq!(
+        (&reject["result"], &reject["breaks"], &reject["breaks_at"]),
+        (&"disallowed".into(), &"OneAtATime".into(), &3.into()),
+        "{out:#}"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// A counterexample found under a config beyond the committed one is kept
 /// with `--keep`, rerun by every `truefit model` (reported, never failing
 /// its exit), and asked for by `truefit next` until it passes or is marked.
