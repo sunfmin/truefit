@@ -1965,7 +1965,7 @@ fn tlc_installs_from_its_source_and_a_missing_home_curl_source_checksum_or_java_
     )
     .unwrap();
     // `from` None: no TRUEFIT_TLC_FROM, so the official release.
-    let fault_from = |home: Option<&Path>, path: &Path, from: Option<&Path>| {
+    let errors = |home: Option<&Path>, path: &Path, from: Option<&Path>| {
         let mut c = Command::new(env!("CARGO_BIN_EXE_truefit"));
         c.arg("model").current_dir(&dir).env("PATH", path);
         match from {
@@ -1980,7 +1980,11 @@ fn tlc_installs_from_its_source_and_a_missing_home_curl_source_checksum_or_java_
         assert_eq!(out.status.code(), Some(2));
         let out: Value = serde_json::from_slice(&out.stdout).unwrap();
         assert!(out["error"][0]["fix"].is_string(), "{out:#}");
-        out["error"][0]["fault"].as_str().unwrap().to_string()
+        out["error"].clone()
+    };
+    let fault_from = |home: Option<&Path>, path: &Path, from: Option<&Path>| {
+        let errors = errors(home, path, from);
+        errors[0]["fault"].as_str().unwrap().to_string()
     };
     let fault = |home: Option<&Path>, path: &Path, from: &Path| fault_from(home, path, Some(from));
     let says = |fault: String, what: &str| assert!(fault.contains(what), "{fault}");
@@ -2024,7 +2028,14 @@ fn tlc_installs_from_its_source_and_a_missing_home_curl_source_checksum_or_java_
     );
     assert_eq!(std::fs::read_dir(&tlc).unwrap().count(), 0);
     // Installed from its source; then there is no java to run it on.
-    says(fault(Some(&home), &bin, &pinned), "cannot run TLC (java)");
+    let no_java = errors(Some(&home), &bin, Some(&pinned));
+    assert_eq!(no_java.as_array().unwrap().len(), 1, "{no_java:#}");
+    let said = no_java[0]["fault"].as_str().unwrap();
+    assert!(said.starts_with("cannot run TLC (java): "), "{said}");
+    assert_eq!(
+        no_java[0]["fix"],
+        "put a Java 11 or later `java` on PATH: TLC runs on it"
+    );
     let installed: Vec<_> = std::fs::read_dir(&tlc)
         .unwrap()
         .map(|e| e.unwrap().file_name())

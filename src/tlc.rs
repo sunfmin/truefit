@@ -392,18 +392,25 @@ mod tests {
     }
 
     #[test]
-    fn states_come_from_a_final_summary_without_commas_after_a_progress_line_with_them() {
-        // TLC 1.7.4's output on guild's HubLease (SYMMETRY).
-        let out = "Progress(21) at 2026-11-21 18:42:54: 626,801 states generated (626,801 s/min), 247,557 distinct states found (247,557 ds/min), 60,000 states left on queue.\nModel checking completed. No error has been found.\n2967722 states generated, 892402 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 37.\n";
-        let r = read(out);
-        assert_eq!((r.states, r.depth), (Some(892402), Some(37)));
-    }
-
-    #[test]
     fn states_and_depth_come_from_tlc_final_summary_not_a_progress_line() {
-        let out = "Progress(5) at 2026-11-20 10:00:00: 742 states generated (742 s/min), 742 distinct states found, 12 states left on queue.\nProgress(9) at 2026-11-20 10:01:00: 1,913 states generated (1,171 s/min), 913 distinct states found (171 ds/min), 40 states left on queue.\nModel checking completed. No error has been found.\n31,002 states generated, 29,705 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 14.\n";
-        let r = read(out);
-        assert_eq!((r.states, r.depth), (Some(29705), Some(14)));
+        for (name, out, states, depth) in [
+            (
+                "a summary with commas",
+                "Progress(5) at 2026-11-20 10:00:00: 742 states generated (742 s/min), 742 distinct states found, 12 states left on queue.\nProgress(9) at 2026-11-20 10:01:00: 1,913 states generated (1,171 s/min), 913 distinct states found (171 ds/min), 40 states left on queue.\nModel checking completed. No error has been found.\n31,002 states generated, 29,705 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 14.\n",
+                29705,
+                14,
+            ),
+            (
+                // TLC 1.7.4's output on guild's HubLease (SYMMETRY).
+                "a summary without commas after a progress line with them",
+                "Progress(21) at 2026-11-21 18:42:54: 626,801 states generated (626,801 s/min), 247,557 distinct states found (247,557 ds/min), 60,000 states left on queue.\nModel checking completed. No error has been found.\n2967722 states generated, 892402 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 37.\n",
+                892402,
+                37,
+            ),
+        ] {
+            let r = read(out);
+            assert_eq!((r.states, r.depth), (Some(states), Some(depth)), "{name}");
+        }
     }
 
     #[test]
@@ -416,37 +423,6 @@ mod tests {
                 "-XX:CICompilerCount=2",
                 "-Xmx1024m",
             ]
-        );
-    }
-
-    #[test]
-    fn a_tlc_run_that_cannot_start_is_a_fault_naming_java_and_its_fix() {
-        let root = Path::new("/nonexistent-truefit-root");
-        let bounds = Bounds {
-            library: root.join("m"),
-            limit: 300,
-            heap: 1024,
-        };
-        let faults = run(
-            Path::new("tla2tools.jar"),
-            &bounds,
-            root.join("work"),
-            Path::new("M.cfg"),
-            Path::new("M.tla"),
-        )
-        .err()
-        .expect("a run without its work dir is a fault");
-        assert_eq!(faults.len(), 1);
-        assert!(
-            faults[0]["fault"]
-                .as_str()
-                .unwrap()
-                .starts_with("cannot run TLC (java): "),
-            "{faults:?}"
-        );
-        assert_eq!(
-            faults[0]["fix"],
-            "put a Java 11 or later `java` on PATH: TLC runs on it"
         );
     }
 

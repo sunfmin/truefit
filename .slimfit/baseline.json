@@ -160,6 +160,36 @@
       "test": "truefit::cli::a_reject_trace_whose_step_breaks_an_action_property_breaks_it",
       "hash": "255d30a20ac2c152",
       "reason": "Its one assertion, a reject trace breaking an action property ([][A => B]_vars, a PROPERTY) named in breaks at its step, maps to none in the sample test: the sample's AppliedOnce is an invariant, so that test never reads an action property's violation (truefit#109). Folding one into the shared sample model changes what the sample and its test check."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::tlc::tests::a_runs_seconds_are_its_time_to_the_hundredth",
+      "hash": "97fca4fb7665dab3",
+      "reason": "Three exact roundings (2346 ms is 2.35, 4 ms 0.0, 6 ms 0.01); the symmetry test asserts only that a real run's seconds are between 0 and 60, and a real run's time cannot be chosen."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::tlc::tests::a_specs_variables_are_its_declarations_outside_comments",
+      "hash": "d11137b09632079a",
+      "reason": "Asserts the names read from VARIABLES over several lines, beside a commented-out VARIABLE and a comment holding a comma; the install test only runs this code and asserts none of it, and no sample spec is written that way."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::tlc::tests::a_trace_keeps_only_the_configs_constants",
+      "hash": "482d6cf3a82023be",
+      "reason": "Asserts the exact text kept: two CONSTANT sections, a continued one, comments cut, INVARIANT and SPECIFICATION left out; the install test asserts only faults of installing and starting TLC."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::tlc::tests::each_tlc_jvm_is_bounded_to_one_cpu_its_gc_and_jit_and_the_model_heap",
+      "hash": "2f637f9630d47c47",
+      "reason": "Asserts the four JVM flags that bound a TLC run; the symmetry test's answer is the same with none of them, so a flag dropped would fail no other test."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::tlc::tests::tlc_output_is_read_for_its_error_behaviour_states_and_depth",
+      "hash": "1c643f894a9441d6",
+      "reason": "Asserts the error, the whole behaviour (a variable without its conjunction mark too), states and depth of one output; the action-property test asserts only the broken property's name and step, and a real TLC run cannot be given this output."
     }
   ],
   "kept_files": [
