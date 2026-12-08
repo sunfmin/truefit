@@ -35,11 +35,13 @@ holds no signing secret and no release workflow.
 - **The cut waits.** `cut` builds here first, pushes the tag, runs
   `gh workflow run release.yml -R sunfmin/homebrew-tap -f repo=truefit -f
   tag=<tag>`, and waits for that run, bounded by `RELEASE_WAIT_LIMIT` (2400 s
-  from the cut's start; `[cut] limit` is 2700 s). A failed run fails the cut
-  with its `--log-failed`. A tag the cut pushed is taken away when it ends, as
-  factorium's own tag step fails on a tag origin already has.
-  `packaging/release-test.sh` (in the gate) checks this with `gh`, `cargo` and
-  `lipo` faked.
+  from the cut's start; `[cut] limit` is 2700 s). A tag the cut pushed is taken
+  away when it ends, as factorium's own tag step fails on a tag origin already
+  has. `packaging/release-test.sh` (in the gate) checks this with `gh`, `cargo`
+  and `lipo` faked.
+- **A run GitHub never gave a runner is dispatched again**, on the same tag,
+  within that limit: no step of it ran. Any other failed run fails the cut, with
+  its annotations and `--log-failed`.
 
 ## Consequences
 
