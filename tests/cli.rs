@@ -139,6 +139,27 @@ fn help_is_the_manual() {
 }
 
 #[test]
+fn each_commands_help_is_its_section_of_the_manual() {
+    let manual = include_str!("../src/manual.md");
+    for command in ["contract", "sim", "model", "promise", "next"] {
+        for flag in ["--help", "-h"] {
+            let out = truefit(&[command, flag]);
+            assert_eq!(out.status.code(), Some(0), "{command} {flag}");
+            let help = String::from_utf8(out.stdout).unwrap();
+            assert!(
+                help.starts_with(&format!("## `truefit {command}")),
+                "{help}"
+            );
+            // Whole, and no other section's: the next one starts where it ends.
+            assert!(!help.contains("\n## "), "{command} {flag}");
+            let (_, after) = manual.split_once(&help).unwrap();
+            assert!(after.is_empty() || after.starts_with("## "), "{command}");
+        }
+    }
+    assert_eq!(truefit(&["frob", "--help"]).status.code(), Some(2));
+}
+
+#[test]
 fn an_unknown_command_exits_2_and_names_the_manual() {
     let out = truefit(&["frob"]);
     assert_eq!(out.status.code(), Some(2));

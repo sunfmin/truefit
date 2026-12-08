@@ -8,6 +8,9 @@ its tie to the real thing: a stand-in that answers as the real program does
 not makes every test pass while the real system breaks. truefit holds those
 ties, and tells you what to do where one is missing or stale.
 
+`truefit --help` is this whole manual; `truefit <command> --help` is that
+command's section of it alone.
+
 truefit is installed as a Homebrew formula (`brew install sunfmin/tap/truefit`;
 factorium cuts each version and upgrades it). `truefit --version` names the
 release, `truefit X.Y.Z`, as its tag `vX.Y.Z`; a build that is not a release
@@ -17,11 +20,12 @@ it, and the commit.
 
 ## Output
 
-Every command prints one JSON object on stdout with a `next` field: what to do
-next. Exit 0: everything passed. Exit 1: something failed or was not run; each
-part says which, and `next` says what to do. Exit 2: the command could not
-finish; it prints `{"error": [{"fault": "...", "fix": "..."}, ...]}`, every
-fault it found with what fixes it. Do every fix, then run it again.
+Every command, its `--help` aside, prints one JSON object on stdout with a
+`next` field: what to do next. Exit 0: everything passed. Exit 1: something
+failed or was not run; each part says which, and `next` says what to do. Exit
+2: the command could not finish; it prints `{"error": [{"fault": "...", "fix":
+"..."}, ...]}`, every fault it found with what fixes it. Do every fix, then run
+it again.
 
 ## Its files
 
@@ -587,7 +591,8 @@ sources = ["SPEC.md", "README.md", "docs/adr/*.md"] # the default
 history_days = 180 # how far back `truefit next` reads fixes (the default)
 fixed_often = 3   # fixes in history_days that make a file fixed often (the default)
 tests = "cargo test --workspace -- --list" # prints the suite's tests, one per line
-# (`swift test list`, `go test -list . ./...`); tests_limit = 120: its seconds (default)
+# (`swift test list`, `go test -list . ./...`, `uv run -q pytest --collect-only -q`)
+tests_limit = 120 # the seconds `tests` may take (the default)
 why_grace_days = 30 # how long a concurrent promise's `why` with no end holds (the default)
 
 [[promise]]

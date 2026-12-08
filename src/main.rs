@@ -35,6 +35,12 @@ pub fn fault(fault: impl Into<String>, fix: impl Into<String>) -> serde_json::Va
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    if let [command, "--help" | "-h"] = args.as_slice()
+        && let Some(help) = section(command)
+    {
+        print!("{help}");
+        return ExitCode::SUCCESS;
+    }
     if let ["contract", rest @ ..] = args.as_slice() {
         return contract(rest);
     }
@@ -85,6 +91,17 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+/// The manual's section on `command`: from its heading to the next section's.
+fn section(command: &str) -> Option<&'static str> {
+    let starts = MANUAL.match_indices("\n## ").map(|(i, _)| i + 1);
+    let ends = starts.clone().skip(1).chain([MANUAL.len()]);
+    starts.zip(ends).map(|(s, e)| &MANUAL[s..e]).find(|text| {
+        text.strip_prefix("## `truefit ")
+            .and_then(|t| t.strip_prefix(command))
+            .is_some_and(|t| t.starts_with(['`', ' ']))
+    })
 }
 
 /// What truefit prints for its first argument: stdout on success, stderr on a usage error.
