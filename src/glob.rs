@@ -41,6 +41,13 @@ pub fn expand(root: &Path, glob: &str) -> Vec<String> {
     files
 }
 
+/// Whether `path`, which need not exist, is where `glob` looks: it matches, or
+/// is under a directory that does.
+pub fn covers(glob: &str, path: &str) -> bool {
+    let under = format!("{}/*", glob.trim_end_matches('/'));
+    wild(glob.as_bytes(), path.as_bytes()) || wild(under.as_bytes(), path.as_bytes())
+}
+
 /// `at` and every directory under it, but those named with a dot.
 fn below(root: &Path, at: &str) -> Vec<String> {
     let mut dirs = vec![at.to_string()];

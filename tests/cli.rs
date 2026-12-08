@@ -3335,6 +3335,98 @@ name = "c"
     assert!(steps.as_str().unwrap().contains("`other-wrap`"), "{steps}");
 }
 
+/// A repo whose stand-in `tests/fake-x` (its file `fake`, of `mode`) and
+/// `tests/real-x` each run one case, `c`, behind a wrapper that execs what it is given.
+fn wrapped(tag: &str, fake: &str, mode: &str) -> PathBuf {
+    let dir = config(
+        tag,
+        r#"[contract]
+standins = ["tests/fake-*"]
+[[standin]]
+name = "x"
+run = ["tests/wrap", "tests/fake-x"]
+real = ["tests/wrap", "tests/real-x"]
+[[standin.case]]
+name = "c"
+args = ["hi"]
+"#,
+    );
+    std::fs::create_dir_all(dir.join("tests")).unwrap();
+    for (name, body, mode) in [
+        ("wrap", "#!/bin/sh\nexec \"$@\"\n", "755"),
+        ("fake-x", fake, mode),
+        ("real-x", "#!/bin/sh\necho \"real $0 $1\"\n", "755"),
+    ] {
+        let path = dir.join("tests").join(name);
+        std::fs::write(&path, body).unwrap();
+        let chmod = Command::new("chmod").arg(mode).arg(&path).status();
+        assert!(chmod.unwrap().success());
+    }
+    dir
+}
+
+#[test]
+fn a_wrapper_is_given_each_sides_program_by_a_path_that_holds_where_the_case_runs() {
+    let dir = wrapped("given", "#!/bin/sh\necho \"fake $0 $1\"\n", "755");
+    let (code, out) = truefit_in(&dir, &["contract"]);
+    assert_eq!(code, Some(0), "{out:#}");
+    let (_, out) = truefit_in(&dir, &["contract", "--real"]);
+    let case = &out["standins"][0]["cases"][0];
+    // Each side's own answer, its path as truefit.toml writes it.
+    assert_eq!(
+        case["standin"]["stdout"], "fake tests/fake-x hi\n",
+        "{out:#}"
+    );
+    assert_eq!(case["real"]["stdout"], "real tests/real-x hi\n", "{out:#}");
+}
+
+#[test]
+fn a_stand_in_its_wrapper_cannot_start_fails_each_case() {
+    for (tag, fake, mode, why) in [
+        ("mode", "#!/bin/sh\n", "644", "not executable"),
+        ("interpreter", "#!/no/such/sh\n", "755", "`/no/such/sh`"),
+        ("crlf", "#!/bin/sh\r\n", "755", "`/bin/sh\r`"),
+        ("env", "#!/usr/bin/env no-such\n", "755", "`no-such`"),
+        (
+            "env-s",
+            "#!/usr/bin/env -S no-such -x\n",
+            "755",
+            "`no-such`",
+        ),
+        ("gone", "", "755", "not found"),
+    ] {
+        let dir = wrapped(&format!("unstarted-{tag}"), fake, mode);
+        if tag == "gone" {
+            std::fs::remove_file(dir.join("tests/fake-x")).unwrap();
+        }
+        let (code, out) = truefit_in(&dir, &["contract"]);
+        assert_eq!(code, Some(1), "{tag}: {out:#}");
+        let case = &out["standins"][0]["cases"][0];
+        assert_eq!(case["case"], "c", "{tag}: {out:#}");
+        assert_eq!(case["result"], "cannot run", "{tag}: {out:#}");
+        let fault = case["fault"].as_str().unwrap();
+        assert!(
+            fault.contains("`tests/fake-x`") && fault.contains(why),
+            "{tag}: {fault}"
+        );
+    }
+}
+
+#[test]
+fn a_stand_in_that_rightly_exits_2_behind_its_wrapper_passes() {
+    for (tag, first) in [
+        ("sh", "#!/bin/sh"),
+        ("env", "#!/usr/bin/env sh"),
+        ("env-var", "#!/usr/bin/env -S A=b sh"),
+    ] {
+        let fake = format!("{first}\necho 'no such file' >&2\nexit 2\n");
+        let dir = wrapped(&format!("exits-2-{tag}"), &fake, "755");
+        let (code, out) = truefit_in(&dir, &["contract"]);
+        assert_eq!(code, Some(0), "{tag}: {out:#}");
+        assert_eq!(out["standins"][0]["cases"][0]["result"], "ran", "{tag}");
+    }
+}
+
 #[test]
 fn a_version_or_ready_command_past_fact_limit_is_killed_with_its_children_and_named() {
     let dir = config(

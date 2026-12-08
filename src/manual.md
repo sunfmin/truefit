@@ -141,6 +141,23 @@ contract covers and what `no_faults` hashes. The real
 program is `real`'s word in the same place when `real` starts with the same
 wrapper (else `real[0]`).
 
+A wrapper runs in the case's fresh directory, and is given:
+
+- the stand-in's word, and the real program's, as an absolute path when it
+  has a `/`: run it as given, never joined to the repo's root. In the answers
+  that path is put back as `truefit.toml` writes it.
+- every other word as it is written: a bare name, its own options, the case's
+  `args`. With no `[contract] standins` naming the stand-in, its word too.
+
+What a wrapper prints does not tell whether the stand-in ran, so truefit reads
+the stand-in's file before each case: one that is gone, is not executable, or
+whose `#!` interpreter (or the program `env` finds on the case's PATH) is
+missing is `cannot run`, and fails. It must be executable even when its
+wrapper copies it or hands it to an interpreter: `chmod +x` it. An exit code
+fails no case here: a stand-in may rightly exit 2. A failure to start that the
+file does not show (a binary of another architecture) is found only by
+`--real`, as a case that differs.
+
 Both sides run each case in their own fresh directory. That directory's path
 becomes `<dir>` in their answers; then each `normalise` rule (a regex and its
 replacement) is applied to stdout, stderr and the files, on both sides alike.
