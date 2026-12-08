@@ -1,0 +1,10 @@
+{
+  "tree": "4d0fce2b4e9693f46ff4af610be4097fe8c3948e+d1fba762150c532c",
+  "lines": 82,
+  "serves": "truefit#120",
+  "considered": "Standin::programs split, not copied, to say which word is the program; host::find reused for the wrapper, but it answers neither the executable bit, an interpreter nor a case's PATH; glob::wild reused for a stand-in that is gone",
+  "reviewer": "codex:01a2565a-8d83-73e1-9c89-e60ab1bf5baa:default",
+  "author": "claude-code:5c3cf196-d112-5311-96d6-83b35403c54a:opus",
+  "cut": "src/contract.rs: Delete Side and Standin::sides. Use the existing run and real slices as answer’s command prefix, pass the word index from Standin::places separately, and extend the existing optional fault argument to carry the resolved stand-in path for the preflight check.",
+  "answer": "Done as named: Side and Standin::sides are deleted; answer takes the slice with its word index, and the stand-in's path beside its fault variable."
+}

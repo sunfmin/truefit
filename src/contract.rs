@@ -4,7 +4,7 @@
 use crate::config::{CONFIG, Config, load};
 use crate::date;
 use crate::fault;
-use crate::host::{TimedOut, bounded, find, quiet, read, scratch, write};
+use crate::host::{TimedOut, bounded, find, quiet, read, scratch, startable, write};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -34,6 +34,13 @@ impl Default for Settings {
             fact_limit: 10,
             real_limit: 300,
         }
+    }
+}
+
+impl Settings {
+    /// `standins`, none when it is not declared.
+    pub fn globs(&self) -> &[String] {
+        self.standins.as_deref().unwrap_or_default()
     }
 }
 
@@ -124,10 +131,10 @@ struct Answer {
 /// Answers the report and whether every stand-in passed; `Err` is the faults.
 pub fn run(root: &Path, real: Option<Option<&str>>) -> Result<(Value, bool), Vec<Value>> {
     let config = load(root)?;
-    let (standins, limit) = (config.standin, config.contract.fact_limit);
+    let (standins, settings) = (config.standin, config.contract);
     if standins.is_empty() && !matches!(real, Some(Some(_))) {
         return Ok((
-            json!({"standins": [], "checked": 0, "next": nothing_declared(&config.contract)}),
+            json!({"standins": [], "checked": 0, "next": nothing_declared(&settings)}),
             true,
         ));
     }
@@ -147,9 +154,9 @@ pub fn run(root: &Path, real: Option<Option<&str>>) -> Result<(Value, bool), Vec
     let mut next = Vec::new();
     for s in chosen {
         let report = if real.is_some() {
-            check_real(root, s, limit)
+            check_real(root, s, &settings)
         } else {
-            check_standin(root, s)
+            check_standin(root, s, &settings)
         };
         match report["result"].as_str() {
             Some("pass") => {}
@@ -266,14 +273,16 @@ pub fn faults(standins: &[Standin]) -> Vec<Value> {
     faults
 }
 
-fn check_standin(root: &Path, s: &Standin) -> Value {
+fn check_standin(root: &Path, s: &Standin, settings: &Settings) -> Value {
     let rules = &s.rules();
+    let (at, program, _) = s.places(root, settings.globs());
+    let standin = Some((&*program, &*s.fault_env));
     let mut ok = true;
     let cases: Vec<Value> = s
         .case
         .iter()
         .map(
-            |c| match answer(root, &s.run, c, rules, Some(&s.fault_env), None) {
+            |c| match answer(root, (&s.run, at), standin, c, rules, None) {
                 Ok(_) => json!({"case": c.name, "result": "ran"}),
                 Err(e) => {
                     ok = false;
@@ -292,9 +301,10 @@ fn check_standin(root: &Path, s: &Standin) -> Value {
 fn real_run(
     root: &Path,
     s: &Standin,
-    limit: u64,
+    settings: &Settings,
     deadline: Option<(Instant, u64)>,
 ) -> Result<Run, Value> {
+    let limit = settings.fact_limit;
     let needs = if s.needs.is_empty() {
         format!("`{}` on PATH", s.real[0])
     } else {
@@ -307,6 +317,8 @@ fn real_run(
     }
     ready(root, &s.ready, limit).map_err(not_run)?;
     let rules = &s.rules();
+    let (run_at, program, real_at) = s.places(root, settings.globs());
+    let standin = Some((&*program, &*s.fault_env));
     let at = deadline.map(|(at, _)| at);
     let mut ok = true;
     let mut cases = Vec::new();
@@ -326,8 +338,8 @@ fn real_run(
             continue;
         }
         let (stand, real) = (
-            answer(root, &s.run, c, rules, Some(&s.fault_env), at),
-            answer(root, &s.real, c, rules, None, at),
+            answer(root, (&s.run, run_at), standin, c, rules, at),
+            answer(root, (&s.real, real_at), None, c, rules, at),
         );
         if let Some((at, secs)) = deadline
             && Instant::now() >= at
@@ -380,17 +392,17 @@ struct Run {
     blocked: Vec<String>,
 }
 
-fn check_real(root: &Path, s: &Standin, limit: u64) -> Value {
+fn check_real(root: &Path, s: &Standin, settings: &Settings) -> Value {
     let Run {
         mut report,
         differing,
         ..
-    } = match real_run(root, s, limit, None) {
+    } = match real_run(root, s, settings, None) {
         Ok(run) => run,
         Err(not_run) => return not_run,
     };
     let ok = report["result"] == "pass";
-    let installed = version(root, s, limit);
+    let installed = version(root, s, settings.fact_limit);
     let record = json!({"date": crate::date::today(), "version": installed.as_ref().ok()});
     // The last real run's differing cases, kept until a real run finds none.
     let differ = differ_file(&s.name);
@@ -447,6 +459,13 @@ impl Standin {
     /// program is `real`'s word in the same place when `real` starts with the
     /// same wrapper, else `real[0]`.
     pub fn programs(&self, root: &Path, standins: &[String]) -> (String, &str) {
+        let (_, program, real) = self.places(root, standins);
+        (program, &self.real[real])
+    }
+
+    /// Which word of `run` is the stand-in, the stand-in itself, and which
+    /// word of `real` is the real program, as `programs` says.
+    fn places(&self, root: &Path, standins: &[String]) -> (usize, String, usize) {
         let canon = |w: &str| find(root, w)?.canonicalize().ok();
         let under: Vec<String> = standins
             .iter()
@@ -457,6 +476,13 @@ impl Standin {
                 return under
                     .iter()
                     .any(|u| canon(u).as_ref() == Some(&c))
+                    .then(|| w.to_string());
+            }
+            // A stand-in that is gone is still the one `run` names.
+            if w.contains('/') {
+                return standins
+                    .iter()
+                    .any(|g| crate::glob::covers(g, w))
                     .then(|| w.to_string());
             }
             let mut by_name = under
@@ -470,11 +496,8 @@ impl Standin {
         let (at, program) = (self.run.iter().enumerate())
             .find_map(|(i, w)| Some((i, named(w)?)))
             .unwrap_or((0, self.run[0].clone()));
-        let real = match self.real.get(at) {
-            Some(r) if self.real[..at] == self.run[..at] => r,
-            _ => &self.real[0],
-        };
-        (program, real)
+        let same = at < self.real.len() && self.real[..at] == self.run[..at];
+        (at, program, if same { at } else { 0 })
     }
 }
 
@@ -483,7 +506,7 @@ impl Standin {
 /// fault declared, a case answering unlike the real program; with notes on
 /// what could not be looked at.
 pub fn tasks(root: &Path, config: &Config) -> (Vec<Value>, Vec<String>) {
-    let globs = config.contract.standins.as_deref().unwrap_or_default();
+    let globs = config.contract.globs();
     let mut notes = Vec::new();
     let mut tasks = Vec::new();
     match &config.contract.standins {
@@ -528,7 +551,7 @@ pub fn tasks(root: &Path, config: &Config) -> (Vec<Value>, Vec<String>) {
             let limit = config.contract.real_limit;
             let start = Instant::now();
             let deadline = (start + Duration::from_secs(limit), limit);
-            match real_run(root, s, config.contract.fact_limit, Some(deadline)) {
+            match real_run(root, s, &config.contract, Some(deadline)) {
                 Ok(run) if run.report["result"] == "pass" => {
                     notes.push(format!(
                         "stand-in {} is stale ({}), but its real run here, by next, found every case agrees: {} cases, version {}, {} s; a stale-contract task waits for a real run that cannot run or differs",
@@ -730,27 +753,47 @@ fn ready(root: &Path, argv: &[String], limit: u64) -> Result<(), String> {
 }
 
 /// Runs `prefix` + the case's args in a fresh directory holding a copy of the
-/// case's `dir`, and answers what it said, normalised.
+/// case's `dir`, and answers what it said, normalised. A wrapper is
+/// given its program's path absolute, so it holds there; the answer has it as
+/// declared. A wrapper's answer does not tell whether the stand-in started, so
+/// one that cannot be started is an Err before the wrapper runs.
 fn answer(
     root: &Path,
-    prefix: &[String],
+    // The command line, and which word is its program: past 0, behind a wrapper.
+    (prefix, at): (&[String], usize),
+    // The stand-in, and the variable that tells it a case's fault; None on the real side.
+    standin: Option<(&str, &str)>,
     c: &Case,
     rules: &[(regex_lite::Regex, &str)],
-    // The variable that tells the stand-in a case's fault; None on the real side.
-    fault_env: Option<&str>,
     // When it is killed, if ever.
     deadline: Option<Instant>,
 ) -> Result<Answer, String> {
-    let program = find(root, &prefix[0]).ok_or_else(|| format!("`{}` is not found", prefix[0]))?;
+    let mut words = prefix.to_vec();
+    let program = find(root, &words[0]).ok_or_else(|| format!("`{}` is not found", words[0]))?;
+    let declared = &prefix[at];
+    if at > 0 && declared.contains('/') {
+        words[at] = root.join(declared).to_string_lossy().into_owned();
+    }
+    let given = &words[at];
     let work = scratch()?;
     let result = (|| {
         if let Some(dir) = &c.dir {
             copy(&root.join(dir), &work)
                 .map_err(|e| format!("cannot copy case dir `{dir}`: {e}"))?;
         }
+        if let Some((standin, _)) = standin.filter(|_| at > 0) {
+            let path = c.env.get("PATH").map(Into::into);
+            startable(
+                &root.join(standin),
+                &work,
+                path.or(std::env::var_os("PATH")),
+            )
+            .map_err(|why| format!("stand-in `{standin}` cannot be started: {why}"))?;
+        }
+        let fault_env = standin.map(|(_, env)| env);
         let mut command = Command::new(&program);
         command
-            .args(&prefix[1..])
+            .args(&words[1..])
             .args(&c.args)
             .envs(&c.env)
             .envs(fault_env.zip(c.fault.as_deref()))
@@ -759,7 +802,10 @@ fn answer(
         let out = bounded(&mut command, c.stdin.clone().into_bytes(), left)
             .map_err(|TimedOut| format!("`{}` was killed at its limit", program.display()))?
             .map_err(|e| format!("cannot run `{}`: {e}", program.display()))?;
-        let norm = |b: &[u8]| normalise(&String::from_utf8_lossy(b), &work, rules);
+        let norm = |b: &[u8]| {
+            let said = String::from_utf8_lossy(b).replace(given, declared);
+            normalise(&said, &work, rules)
+        };
         let files = c
             .files
             .iter()

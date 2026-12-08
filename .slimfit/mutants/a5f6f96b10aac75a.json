@@ -1,0 +1,34 @@
+{
+  "tree": "4d0fce2b4e9693f46ff4af610be4097fe8c3948e+d1fba762150c532c",
+  "picker": "codex:01a25662-a6fe-7a80-9567-86b949be51a6:default",
+  "author": "claude-code:5c3cf196-d112-5311-96d6-83b35403c54a:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/contract.rs:499:23: replace < with <= in Standin::places",
+        "why": "The wrapped fixture gives both commands two words, leaving the out-of-bounds case where the stand-in index equals the length of `real` untested.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/contract.rs:774:11: replace > with >= in answer",
+        "why": "The new stdout assertions cover wrapped programs, so they may miss a change to the reported `$0` of a directly invoked program.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/glob.rs:47:5: replace covers -> bool with true",
+        "why": "The missing stand-in fixture matches its glob, so it may miss a missing path outside every configured glob being mistaken for the stand-in.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/host.rs:108:20: replace && with || in executable",
+        "why": "The interpreter cases use files or missing paths, leaving a directory with execute bits set available to pass the mutated check.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 109
+}

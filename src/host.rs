@@ -3,7 +3,8 @@
 
 use crate::fault;
 use serde_json::Value;
-use std::io::Write;
+use std::ffi::OsString;
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Output, Stdio};
 use std::time::Duration;
@@ -54,6 +55,57 @@ pub fn find(root: &Path, program: &str) -> Option<PathBuf> {
     std::env::split_paths(&std::env::var_os("PATH")?)
         .map(|d| d.join(program))
         .find(|p| p.is_file())
+}
+
+/// Whether the program at `path` can be started from `dir` with `paths` as
+/// its PATH, read from the file and never by running it: it is there and, when
+/// it has a `#!` line, it is executable and so is the interpreter named there,
+/// `env`'s too (unless `env` has options other than -S). Err is why not. One
+/// without a `#!` line may be no program but a module another one reads.
+pub fn startable(path: &Path, dir: &Path, paths: Option<OsString>) -> Result<(), String> {
+    if !path.is_file() {
+        return Err("it is not found".into());
+    }
+    let mut first = Vec::new();
+    // One that cannot be read can still be started.
+    let _ = std::fs::File::open(path)
+        .and_then(|f| BufReader::new(f.take(1024)).read_until(b'\n', &mut first));
+    let first = String::from_utf8_lossy(&first);
+    let Some(line) = first.strip_prefix("#!") else {
+        return Ok(());
+    };
+    if !executable(path) {
+        return Err("it is not executable (`chmod +x` it)".into());
+    }
+    // Not split at a carriage return: the kernel reads it as the name's.
+    let mut words = (line.trim_end_matches('\n').split([' ', '\t'])).filter(|w| !w.is_empty());
+    let mut needs: Vec<&str> = words.next().into_iter().collect();
+    if needs.iter().any(|w| w.ends_with("/env")) {
+        let program = words.find(|w| *w != "-S" && !w.contains('='));
+        needs.extend(program.filter(|w| !w.starts_with('-')));
+    }
+    let paths = paths.unwrap_or_default();
+    let there = |w: &str| match w.contains('/') {
+        true => executable(&dir.join(w)),
+        false => std::env::split_paths(&paths).any(|d| executable(&dir.join(d).join(w))),
+    };
+    match needs.into_iter().find(|w| !there(w)) {
+        Some(w) => Err(format!(
+            "its interpreter `{w}` is not found or not executable"
+        )),
+        None => Ok(()),
+    }
+}
+
+/// Whether `path` is a file someone may execute.
+fn executable(path: &Path) -> bool {
+    #[cfg(unix)]
+    let may = |m: std::fs::Metadata| {
+        std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o111 != 0
+    };
+    #[cfg(not(unix))]
+    let may = |_: std::fs::Metadata| true;
+    path.is_file() && path.metadata().is_ok_and(may)
 }
 
 /// A fresh directory of its own under the system temp dir; its user removes it.
