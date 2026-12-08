@@ -39,6 +39,27 @@ each in `.truefit/marks/<hash>.json`, so two branches marking different
 hashes never touch one file; kept seeds, counterexamples, traces, and a
 contract's records of real runs.
 
+## What it reads of git
+
+truefit compares with no base branch: it reads no merge base, no
+`origin/HEAD` and no remote, and never fetches. It reads the history of
+`HEAD`, in these commands:
+
+- `truefit contract` and `truefit sim`: none. A shallow clone is enough.
+- `truefit model`: only `HEAD`'s hash, for its record. A shallow clone is
+  enough.
+- `truefit promise`: `git blame` of truefit.toml, to date the grace of a
+  `kept` or a `why` with no end; `--mark`, also the log `next` reads.
+- `truefit next`: that blame, the log (`fixed-often`), and the diff from
+  each model's `commit` to the working tree (`stale-model`).
+
+Run `promise` and `next` in a full clone (in GitHub Actions,
+`actions/checkout` with `fetch-depth: 0`). A shallow one is not detected,
+and its answers can be wrong: blame dates old lines at the oldest commit
+fetched, so a grace that ended looks open and `promise` can pass; fixes not
+fetched are not counted; and a model whose `commit` was not fetched is
+reported stale.
+
 ## `truefit contract`
 
 Each declared stand-in and its real program answer the same cases alike.
