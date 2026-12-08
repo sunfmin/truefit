@@ -275,18 +275,21 @@ pub fn faults(standins: &[Standin]) -> Vec<Value> {
 
 fn check_standin(root: &Path, s: &Standin, settings: &Settings) -> Value {
     let rules = &s.rules();
-    let (stand, _) = s.sides(root, settings.globs());
+    let (at, program, _) = s.places(root, settings.globs());
+    let standin = Some((&*program, &*s.fault_env));
     let mut ok = true;
     let cases: Vec<Value> = s
         .case
         .iter()
-        .map(|c| match answer(root, &stand, c, rules, None) {
-            Ok(_) => json!({"case": c.name, "result": "ran"}),
-            Err(e) => {
-                ok = false;
-                json!({"case": c.name, "result": "cannot run", "fault": e})
-            }
-        })
+        .map(
+            |c| match answer(root, (&s.run, at), standin, c, rules, None) {
+                Ok(_) => json!({"case": c.name, "result": "ran"}),
+                Err(e) => {
+                    ok = false;
+                    json!({"case": c.name, "result": "cannot run", "fault": e})
+                }
+            },
+        )
         .collect();
     json!({"name": s.name, "result": if ok { "pass" } else { "fail" }, "cases": cases,
            "real_run": read(root, &record_file(&s.name))})
@@ -314,7 +317,8 @@ fn real_run(
     }
     ready(root, &s.ready, limit).map_err(not_run)?;
     let rules = &s.rules();
-    let (stand_side, real_side) = s.sides(root, settings.globs());
+    let (run_at, program, real_at) = s.places(root, settings.globs());
+    let standin = Some((&*program, &*s.fault_env));
     let at = deadline.map(|(at, _)| at);
     let mut ok = true;
     let mut cases = Vec::new();
@@ -334,8 +338,8 @@ fn real_run(
             continue;
         }
         let (stand, real) = (
-            answer(root, &stand_side, c, rules, at),
-            answer(root, &real_side, c, rules, at),
+            answer(root, (&s.run, run_at), standin, c, rules, at),
+            answer(root, (&s.real, real_at), None, c, rules, at),
         );
         if let Some((at, secs)) = deadline
             && Instant::now() >= at
@@ -459,23 +463,6 @@ impl Standin {
         (program, &self.real[real])
     }
 
-    /// How each side runs a case: the stand-in's, then the real program's.
-    fn sides(&self, root: &Path, standins: &[String]) -> (Side<'_>, Side<'_>) {
-        let (at, program, real) = self.places(root, standins);
-        (
-            Side {
-                words: &self.run,
-                at,
-                standin: Some((program, &self.fault_env)),
-            },
-            Side {
-                words: &self.real,
-                at: real,
-                standin: None,
-            },
-        )
-    }
-
     /// Which word of `run` is the stand-in, the stand-in itself, and which
     /// word of `real` is the real program, as `programs` says.
     fn places(&self, root: &Path, standins: &[String]) -> (usize, String, usize) {
@@ -512,17 +499,6 @@ impl Standin {
         let same = at < self.real.len() && self.real[..at] == self.run[..at];
         (at, program, if same { at } else { 0 })
     }
-}
-
-/// One side of a contract, as its cases run it.
-struct Side<'a> {
-    /// Its command line, `run` or `real`.
-    words: &'a [String],
-    /// Which word is its program: past 0, the words before it are a wrapper.
-    at: usize,
-    /// On the stand-in's side, the stand-in's path and the variable that
-    /// tells it a case's fault.
-    standin: Option<(String, &'a str)>,
 }
 
 /// The tasks the stand-ins in `config` call for (`truefit next`): one found
@@ -776,33 +752,36 @@ fn ready(root: &Path, argv: &[String], limit: u64) -> Result<(), String> {
     }
 }
 
-/// Runs `side`'s command line + the case's args in a fresh directory holding a
-/// copy of the case's `dir`, and answers what it said, normalised. A wrapper is
+/// Runs `prefix` + the case's args in a fresh directory holding a copy of the
+/// case's `dir`, and answers what it said, normalised. A wrapper is
 /// given its program's path absolute, so it holds there; the answer has it as
 /// declared. A wrapper's answer does not tell whether the stand-in started, so
 /// one that cannot be started is an Err before the wrapper runs.
 fn answer(
     root: &Path,
-    side: &Side,
+    // The command line, and which word is its program: past 0, behind a wrapper.
+    (prefix, at): (&[String], usize),
+    // The stand-in, and the variable that tells it a case's fault; None on the real side.
+    standin: Option<(&str, &str)>,
     c: &Case,
     rules: &[(regex_lite::Regex, &str)],
     // When it is killed, if ever.
     deadline: Option<Instant>,
 ) -> Result<Answer, String> {
-    let mut words = side.words.to_vec();
+    let mut words = prefix.to_vec();
     let program = find(root, &words[0]).ok_or_else(|| format!("`{}` is not found", words[0]))?;
-    let declared = &side.words[side.at];
-    if side.at > 0 && declared.contains('/') {
-        words[side.at] = root.join(declared).to_string_lossy().into_owned();
+    let declared = &prefix[at];
+    if at > 0 && declared.contains('/') {
+        words[at] = root.join(declared).to_string_lossy().into_owned();
     }
-    let given = &words[side.at];
+    let given = &words[at];
     let work = scratch()?;
     let result = (|| {
         if let Some(dir) = &c.dir {
             copy(&root.join(dir), &work)
                 .map_err(|e| format!("cannot copy case dir `{dir}`: {e}"))?;
         }
-        if let Some((standin, _)) = side.standin.as_ref().filter(|_| side.at > 0) {
+        if let Some((standin, _)) = standin.filter(|_| at > 0) {
             let path = c.env.get("PATH").map(Into::into);
             startable(
                 &root.join(standin),
@@ -811,7 +790,7 @@ fn answer(
             )
             .map_err(|why| format!("stand-in `{standin}` cannot be started: {why}"))?;
         }
-        let fault_env = side.standin.as_ref().map(|(_, env)| *env);
+        let fault_env = standin.map(|(_, env)| env);
         let mut command = Command::new(&program);
         command
             .args(&words[1..])

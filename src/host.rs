@@ -58,22 +58,25 @@ pub fn find(root: &Path, program: &str) -> Option<PathBuf> {
 }
 
 /// Whether the program at `path` can be started from `dir` with `paths` as
-/// its PATH, read from the file and never by running it: it is there, it is
-/// executable, and so is the interpreter its `#!` line names, `env`'s too.
-/// Err is why not. A `#!` line of `env` with other options than -S is not read.
+/// its PATH, read from the file and never by running it: it is there and, when
+/// it has a `#!` line, it is executable and so is the interpreter named there,
+/// `env`'s too (unless `env` has options other than -S). Err is why not. One
+/// without a `#!` line may be no program but a module another one reads.
 pub fn startable(path: &Path, dir: &Path, paths: Option<OsString>) -> Result<(), String> {
     if !path.is_file() {
         return Err("it is not found".into());
-    }
-    if !executable(path) {
-        return Err("it is not executable (`chmod +x` it)".into());
     }
     let mut first = Vec::new();
     // One that cannot be read can still be started.
     let _ = std::fs::File::open(path)
         .and_then(|f| BufReader::new(f.take(1024)).read_until(b'\n', &mut first));
     let first = String::from_utf8_lossy(&first);
-    let line = first.strip_prefix("#!").unwrap_or("");
+    let Some(line) = first.strip_prefix("#!") else {
+        return Ok(());
+    };
+    if !executable(path) {
+        return Err("it is not executable (`chmod +x` it)".into());
+    }
     // Not split at a carriage return: the kernel reads it as the name's.
     let mut words = (line.trim_end_matches('\n').split([' ', '\t'])).filter(|w| !w.is_empty());
     let mut needs: Vec<&str> = words.next().into_iter().collect();

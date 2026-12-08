@@ -3428,6 +3428,17 @@ fn a_stand_in_that_rightly_exits_2_behind_its_wrapper_passes() {
 }
 
 #[test]
+fn a_stand_in_that_is_a_module_its_wrapper_loads_need_not_be_executable() {
+    let dir = wrapped("module", "echo \"module $1\"\n", "644");
+    std::fs::write(dir.join("tests/wrap"), "#!/bin/sh\nexec sh \"$@\"\n").unwrap();
+    let (code, out) = truefit_in(&dir, &["contract"]);
+    assert_eq!(code, Some(0), "{out:#}");
+    let (_, out) = truefit_in(&dir, &["contract", "--real"]);
+    let case = &out["standins"][0]["cases"][0];
+    assert_eq!(case["standin"]["stdout"], "module hi\n", "{out:#}");
+}
+
+#[test]
 fn a_version_or_ready_command_past_fact_limit_is_killed_with_its_children_and_named() {
     let dir = config(
         "fact-limit",
