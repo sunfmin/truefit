@@ -16,11 +16,11 @@ use serde_json::Value;
 use std::path::Path;
 
 /// How long a `kept` with no end is warned before it is `unchecked`.
-pub const GRACE_DAYS: u64 = 14;
+const GRACE_DAYS: u64 = 14;
 
 const ENDS: &str = "kept_until = \"<YYYY-MM-DD>\", kept_while_absent = [\"<a path or glob the work adds>\"], kept_until_issue = \"<checkout>#<n>\", or kept_forever = true with a `kept` that says why no check can exist";
 
-/// What is wrong in a promise's `kept` and its end.
+/// What is wrong in a promise's reasons, its `kept` and its `why`, and their ends.
 pub fn faults(p: &Promise) -> Vec<Value> {
     let n = p.name.get_ref();
     let mut faults = Vec::new();
@@ -62,6 +62,7 @@ pub fn faults(p: &Promise) -> Vec<Value> {
             "name each path or glob (`App/**/*.swift`) the work that adds the check creates",
         ));
     }
+    faults.extend(why_faults(p));
     faults
 }
 
@@ -121,7 +122,7 @@ pub fn judge(root: &Path, p: &Promise, reason: &str, report: &mut Value) -> (&'s
 }
 
 /// What is wrong in a concurrent promise's `why` and its end.
-pub fn why_faults(p: &Promise) -> Vec<Value> {
+fn why_faults(p: &Promise) -> Vec<Value> {
     let n = p.name.get_ref();
     let why = p.why.as_deref().unwrap_or("").trim();
     let mut faults = Vec::new();

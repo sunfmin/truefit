@@ -136,7 +136,6 @@ pub fn faults(config: &Config) -> Vec<Value> {
             ));
         }
         faults.extend(crate::kept::faults(p));
-        faults.extend(crate::kept::why_faults(p));
         for (rung, arg) in p.checks() {
             let known = match rung {
                 // Its shape alone, before any listing is had: no piece is empty.
