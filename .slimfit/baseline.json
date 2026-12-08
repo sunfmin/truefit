@@ -289,6 +289,14 @@
       "commits_90d": 14,
       "commits_total": 14,
       "reason": "Deep enough once faults answers for both reasons: three functions (faults, judge, why_ended), all called by promise, over the policy of when a reason stops holding: a date, a path that appears, an issue factorium closes, for good, or a grace counted from git blame, with what each says to the agent. judge and why_ended stay two: a kept promise has no check and a why excuses a cheaper one, with different ends, graces and answers; what they share (passed, changed, issue) is already one private function each. Tests cross the binary alone."
+    },
+    {
+      "suite": "rust",
+      "file": "src/history.rs",
+      "prod_lines": 177,
+      "commits_90d": 13,
+      "commits_total": 13,
+      "reason": "Deep enough: two functions, tasks for next (marks and what no check can cover taken out, with notes) and found for promise (every owed task, to accept a mark's hash), over reading git's log for fixes, their issues' titles, fits' own landings, what is code, what a check covers, and the kept seeds no promise names. Both callers need their own one: next must not ask what is marked, promise must know it. Splitting fixed-often from failing-seed would add a module for one function of thirty lines. Unit tests hit only its two pure tables (code, fit_landing); the rest crosses the binary."
     }
   ],
   "kept_spans": [
