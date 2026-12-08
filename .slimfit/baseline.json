@@ -273,6 +273,14 @@
       "commits_90d": 13,
       "commits_total": 13,
       "reason": "Deep enough. Callers see six items: Sim ([sim] in config), run(Ask) for main (seeded runs, a seed, forget), tasks for next, failing and file for history, unreached for promise, each caller using one or two. Behind them are ~400 lines of one concept: running the simulation from a seed, keeping a failing seed's record and rerunning it, telling nondeterminism (two runs unalike) from changed code (two alike, replacing the kept steps), the reach record promise reads, and new seeds from splitmix64. The kept record's shape stays private (GLOSSARY: other modules ask sim::failing, sim::file, sim::tasks). The 13 commits in 90 days are mostly other concepts moved out to their homes (config, host, date, glob, history's own failing-seed tasks), which narrowed this interface, not churn of one seam. Unit tests hit only pure internals (difference, new_seed); the rest is tested through the binary. Splitting the rerun/fresh logic or the reach record into modules would add seams with one caller and deepen nothing."
+    },
+    {
+      "suite": "rust",
+      "file": "src/main.rs",
+      "prod_lines": 181,
+      "commits_90d": 21,
+      "commits_total": 21,
+      "reason": "Deep enough: it is the one place argv becomes a call and an answer becomes an exit code. Each command's arm reads its flags into one call of its module (contract, sim, model, promise, next) and print alone decides stdout and exit 0, 1 or 2; no policy of a tie lives here. Its 21 commits are a new command or flag each, and modules moved out (a mod line). Moving each command's flags into its module would spread the command line over five modules; a table of commands would add an interface over five arms that share no shape."
     }
   ],
   "kept_spans": [
