@@ -214,6 +214,15 @@
       "test": "truefit::bin/truefit::span::tests::names_are_listed_names_and_prose_is_none",
       "hash": "82258254e96676e3",
       "reason": "Asserts the names read from a list with notes in parentheses and a Type::method, and None for prose and for nothing; the fixed-often test asserts nothing about covers' names, and no sample declares such a list."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::cli::a_trace_the_model_allows_passes_and_one_it_does_not_names_its_first_disallowed_step",
+      "kind": "slow-test",
+      "hash": "db87f43851566753",
+      "seconds": 1.851,
+      "suite_seconds": 34.252,
+      "reason": "Its time is 4 real TLC runs (one JVM each, already C1 + CDS, 1 to 3 records), each a verdict of truefit model --trace only real TLC gives: a run allowed, a kept seed disallowed at step 3, a first record disallowed with a quote, a backslash and a newline TLC must parse, and a mapping TLC cannot evaluate, broken."
     }
   ],
   "kept_files": [
