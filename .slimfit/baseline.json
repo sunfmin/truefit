@@ -2,8 +2,8 @@
   "suites": {
     "rust": {
       "prod_lines": 4049,
-      "test_lines": 3985,
-      "tests": 91,
+      "test_lines": 3977,
+      "tests": 87,
       "failures": 0,
       "test_seconds": 0.012,
       "covered_lines": 3252,
@@ -223,6 +223,18 @@
       "seconds": 1.851,
       "suite_seconds": 34.252,
       "reason": "Its time is 4 real TLC runs (one JVM each, already C1 + CDS, 1 to 3 records), each a verdict of truefit model --trace only real TLC gives: a run allowed, a kept seed disallowed at step 3, a first record disallowed with a quote, a backslash and a newline TLC must parse, and a mapping TLC cannot evaluate, broken."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::tlc::tests::states_and_depth_come_from_tlc_final_summary_not_a_progress_line",
+      "hash": "9c21c9ca68a96f5d",
+      "reason": "Two outputs with Progress lines before the summary, one with commas in its numbers and one without; the error test's output has no Progress line and ends in an error, so neither misreading would fail it."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::suite::tests::a_test_is_listed_by_its_whole_name_after_a_separator_commas_and_all",
+      "hash": "d04e6a3392982f4a",
+      "reason": "Eleven names looked for in one listing: each separator, a bare line, a name's start or end alone, the count line, and commas beside plain names, each with the exact names missing; the binary's test runs five promises and would need a run of truefit for each row."
     }
   ],
   "kept_files": [
@@ -339,7 +351,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 11,
-      "test_seconds": 34.252
+      "test_seconds": 31.915
     }
   }
 }

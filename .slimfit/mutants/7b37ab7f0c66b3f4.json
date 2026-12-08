@@ -1,0 +1,26 @@
+{
+  "tree": "434bea5abce6fdf5d9f1c0b08e89052195124747+d1fba762150c532c",
+  "picker": "codex:01a25651-3c8d-7ac1-b43d-3ccf5bd42133:default",
+  "author": "claude-code:d371e2ac-d457-51a8-9587-8f746b2609e2:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/kept.rs:25:5: replace faults -> Vec<Value> with vec![]",
+        "why": "The new call path collects both `kept` and `why` faults here, but the changed tests never assert that an invalid `why` is reported.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "src/suite.rs:83: a_line_holds_a_name_it_ends_with_after_a_separator",
+      "src/suite.rs:100: a_name_with_commas_is_found_beside_plain_ones",
+      "src/tlc.rs:395: states_come_from_a_final_summary_without_commas_after_a_progress_line_with_them",
+      "src/tlc.rs:423: a_tlc_run_that_cannot_start_is_a_fault_naming_java_and_its_fix",
+      "tests/cli.rs:142: each_commands_help_is_its_section_of_the_manual",
+      "tests/cli.rs:163: an_unknown_command_exits_2_and_names_the_manual"
+    ]
+  },
+  "added_lines": 3
+}
