@@ -1,10 +1,11 @@
 #!/bin/sh
 # Checks `release.sh cut` without building or publishing (gate.sh runs it):
 # cargo, lipo, rustup and gh are faked, origin is a bare repo here. The cut
-# dispatches the tap's workflow, waits for that run and fails with its log
-# when it fails; a failing gh poll is tried again, a run unfinished when the
-# cut ends is cancelled before its tag goes; a tag it pushed is gone from
-# origin when it ends, and a tag origin already had on HEAD stays.
+# dispatches the tap's workflow, waits for that run and fails with its log and
+# annotations when it fails; a run GitHub never gave a runner is dispatched
+# again on the same tag; a failing gh poll is tried again, a run unfinished
+# when the cut ends is cancelled before its tag goes; a tag it pushed is gone
+# from origin when it ends, and a tag origin already had on HEAD stays.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 t=$(mktemp -d)
@@ -25,11 +26,22 @@ case "$1" in -archs) echo "x86_64 arm64" ;; -create) cp "$4" "$3" ;; esac
 EOF
 printf '#!/bin/sh\n' >"$t/bin/rustup"
 # gh: `workflow run` makes run <n+1>, which `run view` reports as $RUN_ENDS
-# after failing with HTTP 500 as many times as $s.fails says. `run cancel`
-# is logged with whether origin still had the tag then.
+# after failing with HTTP 500 as many times as $s.fails says. A run up to
+# number $s.lost gets no runner and ends in failure; one cancelled was still
+# queued, so it had none either. The first read of each run's jobs fails as
+# gh api does, the error's body on stdout with no newline. `run cancel` is
+# logged with whether origin still had the tag then.
 cat >"$t/bin/gh" <<'EOF'
 #!/bin/sh
 s=$FAKE_GH
+for jq; do :; done # --jq's filter comes last
+# ends <run>: how it ends, its job's runner and steps, and its annotation.
+ends() {
+    state=$RUN_ENDS runner=7 steps='{"name": "Build"}' why="Process completed with exit code 1."
+    [ "$1" -gt "$(cat "$s.lost" 2>/dev/null || echo 0)" ] || state="completed failure" runner=0
+    [ "$state" != "completed cancelled" ] || runner=0
+    [ "$runner" != 0 ] || steps= why="The job was not acquired by Runner of type hosted"
+}
 case "$1 $2" in
 "workflow run") echo "$*" >>"$s.calls"; echo $(( $(cat "$s.n") + 1 )) >"$s.n" ;;
 "run list") n=$(cat "$s.n"); [ "$n" = 0 ] || echo "$n" ;;
@@ -44,25 +56,52 @@ case "$1 $2" in
         echo "HTTP 500: Internal Server Error" >&2
         exit 1
     fi
-    echo "$RUN_ENDS" ;;
+    ends "$3"
+    echo "$state" ;;
+"api repos/sunfmin/homebrew-tap/actions/runs/"*/jobs)
+    n=${2%/jobs} n=${n##*/}
+    if [ ! -f "$s.read-$n" ]; then
+        : >"$s.read-$n"
+        printf '{"message":"Server Error","status":"502"}'
+        echo "gh: Server Error (HTTP 502)" >&2
+        exit 1
+    fi
+    ends "$n"
+    echo "{\"jobs\": [{\"id\": 90$n, \"runner_id\": $runner, \"steps\": [$steps]}]}" | jq -r "$jq" ;;
+"api repos/sunfmin/homebrew-tap/check-runs/90"*/annotations)
+    n=${2%/annotations}
+    ends "${n##*/90}"
+    echo "[{\"annotation_level\": \"failure\", \"message\": \"$why\"}]" | jq -r "$jq" ;;
+*) echo "the fake gh has no: $*" >&2; exit 1 ;;
 esac
 EOF
 chmod +x "$t/bin/"*
 git init -q --bare "$t/origin.git"
+# origin logs each tag pushed to it, not one taken away.
+cat >"$t/origin.git/hooks/post-receive" <<EOF
+#!/bin/sh
+while read -r _ new ref; do case \$new in *[!0]*) echo "pushed \$ref" >>"$t/gh.calls" ;; esac; done
+EOF
+chmod +x "$t/origin.git/hooks/post-receive"
 cd "$t/repo"
 git init -q && git config user.email t@t && git config user.name t
 git add . && git commit -q -m one
 git remote add origin "$t/origin.git"
 head=$(git rev-parse HEAD)
 
+# run_cut <how its runs end> [<limit>]
 run_cut() {
     # Nothing of the host's environment but PATH and HOME: a cut needs only
     # gh (faked here), never a tap token.
     env -i PATH="$t/bin:$PATH" HOME="$HOME" FAKE_GH="$t/gh" FAKE_ORIGIN="$t/origin.git" RELEASE_POLL=0 \
-        RELEASE_WAIT_LIMIT="${LIMIT:-20}" RUN_ENDS="$1" \
+        RELEASE_WAIT_LIMIT="${2:-20}" RUN_ENDS="$1" \
         packaging/release.sh cut v1.2.3 >"$t/out" 2>&1
 }
 fail() { echo "release-test: $*" >&2; cat "$t/out" >&2; exit 1; }
+# logged <n> <line's start>: the last cut's calls hold it n times.
+logged() {
+    [ "$(grep -c "^$2" "$t/gh.calls")" = "$1" ] || fail "not $1 of '$2' in: $(cat "$t/gh.calls")"
+}
 tagged() { git ls-remote "$t/origin.git" refs/tags/v1.2.3 | cut -f1; }
 
 echo 0 >"$t/gh.n"
@@ -72,9 +111,39 @@ grep -qx "workflow run release.yml -R sunfmin/homebrew-tap -f repo=truefit -f ta
 [ -z "$(tagged)" ] || fail "the tag the cut pushed is still on origin"
 [ -z "$(git tag)" ] || fail "the cut left a tag here: factorium's own tag step would fail"
 
+# A run whose step failed fails the cut at once, and says why.
+: >"$t/gh.calls"
 if run_cut "completed failure"; then fail "a run that fails passes the cut"; fi
+logged 1 "workflow run"
 grep -q "the run's failed log" "$t/out" || fail "a failed run's log is not printed"
+grep -qx "release: failure: Process completed with exit code 1." "$t/out" \
+    || fail "a failed run's annotations are not printed"
 [ -z "$(tagged)" ] || fail "the tag of a failed cut is still on origin"
+
+# Two runs GitHub gives no runner, then one that succeeds: one tag push.
+: >"$t/gh.calls"
+echo $(($(cat "$t/gh.n") + 2)) >"$t/gh.lost"
+run_cut "completed success" || fail "a run never given a runner fails the cut"
+logged 3 "workflow run"
+logged 1 "pushed refs/tags/v1.2.3"
+logged 0 "run cancel"
+[ "$(grep -c "^release: failure: The job was not acquired" "$t/out")" = 2 ] \
+    || fail "the cut does not say why it ran each lost run again"
+[ -z "$(tagged)" ] || fail "the tag the cut pushed is still on origin"
+
+# With no time left it is not run again, and the cut names it.
+: >"$t/gh.calls"
+n=$(($(cat "$t/gh.n") + 1))
+echo "$n" >"$t/gh.lost"
+if run_cut "completed success" 0; then fail "a lost run at the limit passes the cut"; fi
+logged 1 "workflow run"
+logged 0 "run cancel"
+grep -q "GitHub gave no runner to run $n\$" "$t/out" || fail "the cut does not name the lost run"
+
+# One cancelled in the queue had no runner, but someone stopped it.
+: >"$t/gh.calls"
+if run_cut "completed cancelled"; then fail "a cancelled run passes the cut"; fi
+logged 1 "workflow run"
 
 # A transient API error while the run is fine does not end the cut.
 echo 2 >"$t/gh.fails"
@@ -85,7 +154,7 @@ run_cut "completed success" || fail "two HTTP 500s from gh run view fail the cut
 # The limit passes with the run queued: the run is cancelled while the tag is
 # still there, then the tag is taken away.
 : >"$t/gh.calls"
-if LIMIT=0 run_cut "queued "; then fail "a run still queued at the limit passes the cut"; fi
+if run_cut "queued " 0; then fail "a run still queued at the limit passes the cut"; fi
 grep -q "still 'queued '" "$t/out" || fail "the cut does not say the run is still queued"
 n=$(cat "$t/gh.n")
 grep -qx "run cancel $n tag:there" "$t/gh.calls" \

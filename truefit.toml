@@ -64,5 +64,11 @@ kept_forever = true
 [[promise]]
 name = "cut-needs-only-gh"
 says = "A cut needs only `gh` logged in as a user who may push truefit and dispatch the tap's workflow; no tap token on the host."
-source = "docs/adr/0003-releases-are-signed-and-notarized-by-the-taps-workflow.md:48"
+source = "docs/adr/0003-releases-are-signed-and-notarized-by-the-taps-workflow.md:50"
 check = ["test release-test.sh"] # the cut with gh faked and an environment of PATH and HOME only
+
+[[promise]]
+name = "lost-run-dispatched-again"
+says = "**A run GitHub never gave a runner is dispatched again**, on the same tag, within that limit: no step of it ran."
+source = "docs/adr/0003-releases-are-signed-and-notarized-by-the-taps-workflow.md:42"
+check = ["test release-test.sh"] # two lost runs, then a green one: three dispatches, one tag push
