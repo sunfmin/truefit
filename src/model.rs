@@ -976,4 +976,26 @@ mod tests {
         assert_eq!(faults[0]["fault"], format!("no model `other` in {CONFIG}"));
         assert_eq!(faults[0]["fix"], format!("name a [[model]] of {CONFIG}"));
     }
+
+    /// A limit of 0, which truefit.toml cannot declare: TLC is killed as it starts.
+    #[test]
+    fn a_trace_tlc_cannot_finish_within_the_limit_is_timed_out_not_broken() {
+        let root = crate::host::scratch().unwrap();
+        for (file, text) in [
+            ("M.tla", "---- MODULE M ----\nVARIABLE x\n====\n"),
+            ("M.cfg", "INVARIANT A\n"),
+            ("run.jsonl", "{\"step\":1}\n"),
+        ] {
+            std::fs::write(root.join(file), text).unwrap();
+        }
+        let m: Model =
+            toml::from_str("name = \"m\"\nspec = \"M.tla\"\nconfig = \"M.cfg\"\nlimit = 0\n")
+                .unwrap();
+        let jar = root.join("none.jar");
+        let t = check_trace(&root, &m, &jar, "run.jsonl", Against::Next).unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(t["result"], "timed out", "{t:#}");
+        assert!(t["output"].is_string(), "{t:#}");
+        assert_eq!(t.get("step"), None, "no step is blamed: {t:#}");
+    }
 }

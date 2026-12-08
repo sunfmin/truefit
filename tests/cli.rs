@@ -139,7 +139,7 @@ fn help_is_the_manual() {
 }
 
 #[test]
-fn each_commands_help_is_its_section_of_the_manual() {
+fn each_commands_help_is_its_section_and_an_unknown_command_exits_2_naming_the_manual() {
     let manual = include_str!("../src/manual.md");
     for command in ["contract", "sim", "model", "promise", "next"] {
         for flag in ["--help", "-h"] {
@@ -156,18 +156,12 @@ fn each_commands_help_is_its_section_of_the_manual() {
             assert!(after.is_empty() || after.starts_with("## "), "{command}");
         }
     }
-    assert_eq!(truefit(&["frob", "--help"]).status.code(), Some(2));
-}
-
-#[test]
-fn an_unknown_command_exits_2_and_names_the_manual() {
-    let out = truefit(&["frob"]);
-    assert_eq!(out.status.code(), Some(2));
-    assert!(
-        String::from_utf8(out.stderr)
-            .unwrap()
-            .contains("truefit --help")
-    );
+    for unknown in [&["frob"][..], &["frob", "--help"]] {
+        let out = truefit(unknown);
+        assert_eq!(out.status.code(), Some(2), "{unknown:?}");
+        let said = String::from_utf8(out.stderr).unwrap();
+        assert!(said.contains("truefit --help"), "{unknown:?}: {said}");
+    }
 }
 
 /// On one copy of the plutil sample: its stand-ins run every case; the true
@@ -1375,23 +1369,44 @@ fn model_with_stand_in_java(tag: &str, accepts: usize, answer: &str) -> (PathBuf
     for i in 2..=accepts {
         std::fs::write(traces.join(format!("accept/{i:02}.jsonl")), &one).unwrap();
     }
-    let (bin, alive) = (dir.join("bin"), dir.join("alive"));
-    std::fs::create_dir_all(&bin).unwrap();
+    let alive = dir.join("alive");
     std::fs::create_dir_all(&alive).unwrap();
-    let java = bin.join("java");
-    std::fs::write(
-        &java,
-        format!(
-            "#!/bin/sh\nmkdir {a}/$$\nls {a} | wc -l >> {a}.log\nsleep 0.3\nrmdir {a}/$$\nprintf '{answer}'\n",
+    let path = stand_in_java(
+        &dir,
+        &format!(
+            "mkdir {a}/$$\nls {a} | wc -l >> {a}.log\nsleep 0.3\nrmdir {a}/$$\nprintf '{answer}'\n",
             a = alive.display()
         ),
-    )
-    .unwrap();
-    let ok = Command::new("chmod").arg("+x").arg(&java).status().unwrap();
-    assert!(ok.success());
-    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+    );
     (dir, path)
 }
+
+/// A PATH whose `java` is the shell script `body`, written in `dir`.
+fn stand_in_java(dir: &Path, body: &str) -> String {
+    let bin = dir.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let java = bin.join("java");
+    std::fs::write(&java, format!("#!/bin/sh\n{body}")).unwrap();
+    let ok = Command::new("chmod").arg("+x").arg(&java).status().unwrap();
+    assert!(ok.success());
+    format!("{}:{}", bin.display(), std::env::var("PATH").unwrap())
+}
+
+/// What TLC answers on the sample as committed, without a JVM: the model
+/// passes, its accept trace is allowed, and its reject trace (the one with a
+/// crash) is disallowed at step 3 and breaks AppliedOnce. The at-once test
+/// holds the real TLC to the same answers.
+const SAMPLE_TLC: &str = r#"for spec; do :; done
+completed='Model checking completed. No error has been found.'
+case $(cat "$spec" "${spec%.tla}.cfg") in
+*crash*'INVARIANT TruefitUnfinished'*)
+  echo "$completed"
+  echo 'The depth of the complete state graph search is 3.' ;;
+*'INVARIANT TruefitUnfinished'*) echo 'Error: Invariant TruefitUnfinished is violated.' ;;
+*'MODULE TruefitTrace'*) echo 'Error: Invariant AppliedOnce is violated.' ;;
+*) echo "$completed" ;;
+esac
+"#;
 
 /// A model's checks, one JVM each, run at most four (or the
 /// host's CPUs) at once, each answered in its trace's place.
@@ -1965,7 +1980,7 @@ fn tlc_installs_from_its_source_and_a_missing_home_curl_source_checksum_or_java_
     )
     .unwrap();
     // `from` None: no TRUEFIT_TLC_FROM, so the official release.
-    let fault_from = |home: Option<&Path>, path: &Path, from: Option<&Path>| {
+    let errors = |home: Option<&Path>, path: &Path, from: Option<&Path>| {
         let mut c = Command::new(env!("CARGO_BIN_EXE_truefit"));
         c.arg("model").current_dir(&dir).env("PATH", path);
         match from {
@@ -1980,7 +1995,11 @@ fn tlc_installs_from_its_source_and_a_missing_home_curl_source_checksum_or_java_
         assert_eq!(out.status.code(), Some(2));
         let out: Value = serde_json::from_slice(&out.stdout).unwrap();
         assert!(out["error"][0]["fix"].is_string(), "{out:#}");
-        out["error"][0]["fault"].as_str().unwrap().to_string()
+        out["error"].clone()
+    };
+    let fault_from = |home: Option<&Path>, path: &Path, from: Option<&Path>| {
+        let errors = errors(home, path, from);
+        errors[0]["fault"].as_str().unwrap().to_string()
     };
     let fault = |home: Option<&Path>, path: &Path, from: &Path| fault_from(home, path, Some(from));
     let says = |fault: String, what: &str| assert!(fault.contains(what), "{fault}");
@@ -2024,7 +2043,14 @@ fn tlc_installs_from_its_source_and_a_missing_home_curl_source_checksum_or_java_
     );
     assert_eq!(std::fs::read_dir(&tlc).unwrap().count(), 0);
     // Installed from its source; then there is no java to run it on.
-    says(fault(Some(&home), &bin, &pinned), "cannot run TLC (java)");
+    let no_java = errors(Some(&home), &bin, Some(&pinned));
+    assert_eq!(no_java.as_array().unwrap().len(), 1, "{no_java:#}");
+    let said = no_java[0]["fault"].as_str().unwrap();
+    assert!(said.starts_with("cannot run TLC (java): "), "{said}");
+    assert_eq!(
+        no_java[0]["fix"],
+        "put a Java 11 or later `java` on PATH: TLC runs on it"
+    );
     let installed: Vec<_> = std::fs::read_dir(&tlc)
         .unwrap()
         .map(|e| e.unwrap().file_name())
@@ -2320,8 +2346,13 @@ fn promises_are_checked_and_reached_unreached_unchecked_or_kept() {
         .unwrap();
     assert_eq!(task["evidence"]["promises"][0]["promise"], "applied-once");
     assert_eq!(task["summary"], "model queue does not back applied-once");
-    let (code, _) = truefit_c1_in(&dir, &["model"]);
-    assert_eq!(code, Some(0));
+    let (code, out) = answer(
+        Command::new(env!("CARGO_BIN_EXE_truefit"))
+            .arg("model")
+            .current_dir(&dir)
+            .env("PATH", stand_in_java(&dir, SAMPLE_TLC)),
+    );
+    assert_eq!(code, Some(0), "{out:#}");
     let (code, out) = truefit_in(&dir, &["promise"]);
     assert_eq!(code, Some(1));
     assert!(

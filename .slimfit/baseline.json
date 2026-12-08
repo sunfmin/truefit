@@ -2,11 +2,11 @@
   "suites": {
     "rust": {
       "prod_lines": 4049,
-      "test_lines": 3965,
-      "tests": 90,
+      "test_lines": 3977,
+      "tests": 87,
       "failures": 0,
       "test_seconds": 0.012,
-      "covered_lines": 3250,
+      "covered_lines": 3252,
       "uncovered_lines": 0
     }
   },
@@ -160,6 +160,81 @@
       "test": "truefit::cli::a_reject_trace_whose_step_breaks_an_action_property_breaks_it",
       "hash": "255d30a20ac2c152",
       "reason": "Its one assertion, a reject trace breaking an action property ([][A => B]_vars, a PROPERTY) named in breaks at its step, maps to none in the sample test: the sample's AppliedOnce is an invariant, so that test never reads an action property's violation (truefit#109). Folding one into the shared sample model changes what the sample and its test check."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::tlc::tests::a_runs_seconds_are_its_time_to_the_hundredth",
+      "hash": "97fca4fb7665dab3",
+      "reason": "Three exact roundings (2346 ms is 2.35, 4 ms 0.0, 6 ms 0.01); the symmetry test asserts only that a real run's seconds are between 0 and 60, and a real run's time cannot be chosen."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::tlc::tests::a_specs_variables_are_its_declarations_outside_comments",
+      "hash": "d11137b09632079a",
+      "reason": "Asserts the names read from VARIABLES over several lines, beside a commented-out VARIABLE and a comment holding a comma; the install test only runs this code and asserts none of it, and no sample spec is written that way."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::tlc::tests::a_trace_keeps_only_the_configs_constants",
+      "hash": "482d6cf3a82023be",
+      "reason": "Asserts the exact text kept: two CONSTANT sections, a continued one, comments cut, INVARIANT and SPECIFICATION left out; the install test asserts only faults of installing and starting TLC."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::tlc::tests::each_tlc_jvm_is_bounded_to_one_cpu_its_gc_and_jit_and_the_model_heap",
+      "hash": "2f637f9630d47c47",
+      "reason": "Asserts the four JVM flags that bound a TLC run; the symmetry test's answer is the same with none of them, so a flag dropped would fail no other test."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::tlc::tests::tlc_output_is_read_for_its_error_behaviour_states_and_depth",
+      "hash": "1c643f894a9441d6",
+      "reason": "Asserts the error, the whole behaviour (a variable without its conjunction mark too), states and depth of one output; the action-property test asserts only the broken property's name and step, and a real TLC run cannot be given this output."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::history::tests::a_fits_task_lands_no_fix_whatever_its_words",
+      "hash": "f4d378b087583d42",
+      "reason": "Eight subjects, each fit's task with and without a version and the near misses that are no landing of one; the fixture's git history holds one such landing, and a commit for each row would add git runs and change the counts that test asserts."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::history::tests::code_is_no_dot_or_test_directory_nor_docs_nor_truefits_own_and_a_model_check_covers_its_files",
+      "hash": "1d3b2402d1af777d",
+      "reason": "Eighteen paths told code or not, one named in each failure; the fixture holds only an awk file, truefit.toml and one model's spec, and adding the rest to its history would change the task counts it asserts and hide which path failed."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::span::tests::hunks_are_the_lines_removed_and_added",
+      "hash": "da5d6e326967513a",
+      "reason": "Asserts the exact lines of hunks that replace, only remove and only add, and where a range just meets a span or just misses it; the stale-model test sees only whether a function was touched, not the lines at a boundary."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::span::tests::names_are_listed_names_and_prose_is_none",
+      "hash": "82258254e96676e3",
+      "reason": "Asserts the names read from a list with notes in parentheses and a Type::method, and None for prose and for nothing; the fixed-often test asserts nothing about covers' names, and no sample declares such a list."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::cli::a_trace_the_model_allows_passes_and_one_it_does_not_names_its_first_disallowed_step",
+      "kind": "slow-test",
+      "hash": "db87f43851566753",
+      "seconds": 1.851,
+      "suite_seconds": 34.252,
+      "reason": "Its time is 4 real TLC runs (one JVM each, already C1 + CDS, 1 to 3 records), each a verdict of truefit model --trace only real TLC gives: a run allowed, a kept seed disallowed at step 3, a first record disallowed with a quote, a backslash and a newline TLC must parse, and a mapping TLC cannot evaluate, broken."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::tlc::tests::states_and_depth_come_from_tlc_final_summary_not_a_progress_line",
+      "hash": "9c21c9ca68a96f5d",
+      "reason": "Two outputs with Progress lines before the summary, one with commas in its numbers and one without; the error test's output has no Progress line and ends in an error, so neither misreading would fail it."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::suite::tests::a_test_is_listed_by_its_whole_name_after_a_separator_commas_and_all",
+      "hash": "d04e6a3392982f4a",
+      "reason": "Eleven names looked for in one listing: each separator, a bare line, a name's start or end alone, the count line, and commas beside plain names, each with the exact names missing; the binary's test runs five promises and would need a run of truefit for each row."
     }
   ],
   "kept_files": [
@@ -210,6 +285,30 @@
       "commits_90d": 13,
       "commits_total": 13,
       "reason": "Deep enough. Callers see six items: Sim ([sim] in config), run(Ask) for main (seeded runs, a seed, forget), tasks for next, failing and file for history, unreached for promise, each caller using one or two. Behind them are ~400 lines of one concept: running the simulation from a seed, keeping a failing seed's record and rerunning it, telling nondeterminism (two runs unalike) from changed code (two alike, replacing the kept steps), the reach record promise reads, and new seeds from splitmix64. The kept record's shape stays private (GLOSSARY: other modules ask sim::failing, sim::file, sim::tasks). The 13 commits in 90 days are mostly other concepts moved out to their homes (config, host, date, glob, history's own failing-seed tasks), which narrowed this interface, not churn of one seam. Unit tests hit only pure internals (difference, new_seed); the rest is tested through the binary. Splitting the rerun/fresh logic or the reach record into modules would add seams with one caller and deepen nothing."
+    },
+    {
+      "suite": "rust",
+      "file": "src/main.rs",
+      "prod_lines": 181,
+      "commits_90d": 21,
+      "commits_total": 21,
+      "reason": "Deep enough: it is the one place argv becomes a call and an answer becomes an exit code. Each command's arm reads its flags into one call of its module (contract, sim, model, promise, next) and print alone decides stdout and exit 0, 1 or 2; no policy of a tie lives here. Its 21 commits are a new command or flag each, and modules moved out (a mod line). Moving each command's flags into its module would spread the command line over five modules; a table of commands would add an interface over five arms that share no shape."
+    },
+    {
+      "suite": "rust",
+      "file": "src/kept.rs",
+      "prod_lines": 231,
+      "commits_90d": 14,
+      "commits_total": 14,
+      "reason": "Deep enough once faults answers for both reasons: three functions (faults, judge, why_ended), all called by promise, over the policy of when a reason stops holding: a date, a path that appears, an issue factorium closes, for good, or a grace counted from git blame, with what each says to the agent. judge and why_ended stay two: a kept promise has no check and a why excuses a cheaper one, with different ends, graces and answers; what they share (passed, changed, issue) is already one private function each. Tests cross the binary alone."
+    },
+    {
+      "suite": "rust",
+      "file": "src/history.rs",
+      "prod_lines": 177,
+      "commits_90d": 13,
+      "commits_total": 13,
+      "reason": "Deep enough: two functions, tasks for next (marks and what no check can cover taken out, with notes) and found for promise (every owed task, to accept a mark's hash), over reading git's log for fixes, their issues' titles, fits' own landings, what is code, what a check covers, and the kept seeds no promise names. Both callers need their own one: next must not ask what is marked, promise must know it. Splitting fixed-often from failing-seed would add a module for one function of thirty lines. Unit tests hit only its two pure tables (code, fit_landing); the rest crosses the binary."
     }
   ],
   "kept_spans": [
@@ -251,8 +350,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 13,
-      "test_seconds": 33.07
+      "uncovered_lines": 11,
+      "test_seconds": 31.915
     }
   }
 }

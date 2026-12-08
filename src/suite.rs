@@ -79,32 +79,21 @@ fn holds(line: &str, name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    /// The suite lists `a`, `b`, `TestThree`, `kept_once_more` and one test
+    /// with two commas in its name; its count line is no test.
     #[test]
-    fn a_line_holds_a_name_it_ends_with_after_a_separator() {
-        let cases = [
-            ("cli::kept_once: test", "kept_once", true),
-            ("kept_once", "kept_once", true),
-            ("Suite.Case/test_two", "test_two", true),
-            ("pkg.TestThree", "TestThree", true),
-            ("cli::kept_once: test", "once", false),
-            ("cli::kept_once_more: test", "kept_once", false),
-            ("2 tests, 0 benchmarks", "benchmarks", false),
-        ];
-        for (line, name, holds) in cases {
-            assert_eq!(super::holds(line, name), holds, "{line:?} holds {name:?}");
-        }
-    }
-
-    /// The suite lists `a`, `b` and one test with two commas in its name.
-    #[test]
-    fn a_name_with_commas_is_found_beside_plain_ones() {
-        let listed = "cli::a: test\nb\npkg/raises it, last, keeping the rest\n";
+    fn a_test_is_listed_by_its_whole_name_after_a_separator_commas_and_all() {
+        let listed = "cli::a: test\nb\npkg.TestThree\ncli::kept_once_more: test\npkg/raises it, last, keeping the rest\n2 tests, 0 benchmarks\n";
         let cases = [
             ("raises it, last, keeping the rest", None),
             ("a, b", None),
             ("a,b", None),
             ("a, raises it, last, keeping the rest", None),
             ("raises it, last, keeping the rest, b", None),
+            ("TestThree", None),
+            ("once_more", Some("`once_more`")),
+            ("kept_once", Some("`kept_once`")),
+            ("benchmarks", Some("`benchmarks`")),
             ("a, c", Some("`c`")),
             ("raises it, first", Some("`raises it`, `first`")),
         ];
