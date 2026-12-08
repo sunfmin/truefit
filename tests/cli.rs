@@ -1369,23 +1369,44 @@ fn model_with_stand_in_java(tag: &str, accepts: usize, answer: &str) -> (PathBuf
     for i in 2..=accepts {
         std::fs::write(traces.join(format!("accept/{i:02}.jsonl")), &one).unwrap();
     }
-    let (bin, alive) = (dir.join("bin"), dir.join("alive"));
-    std::fs::create_dir_all(&bin).unwrap();
+    let alive = dir.join("alive");
     std::fs::create_dir_all(&alive).unwrap();
-    let java = bin.join("java");
-    std::fs::write(
-        &java,
-        format!(
-            "#!/bin/sh\nmkdir {a}/$$\nls {a} | wc -l >> {a}.log\nsleep 0.3\nrmdir {a}/$$\nprintf '{answer}'\n",
+    let path = stand_in_java(
+        &dir,
+        &format!(
+            "mkdir {a}/$$\nls {a} | wc -l >> {a}.log\nsleep 0.3\nrmdir {a}/$$\nprintf '{answer}'\n",
             a = alive.display()
         ),
-    )
-    .unwrap();
-    let ok = Command::new("chmod").arg("+x").arg(&java).status().unwrap();
-    assert!(ok.success());
-    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+    );
     (dir, path)
 }
+
+/// A PATH whose `java` is the shell script `body`, written in `dir`.
+fn stand_in_java(dir: &Path, body: &str) -> String {
+    let bin = dir.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let java = bin.join("java");
+    std::fs::write(&java, format!("#!/bin/sh\n{body}")).unwrap();
+    let ok = Command::new("chmod").arg("+x").arg(&java).status().unwrap();
+    assert!(ok.success());
+    format!("{}:{}", bin.display(), std::env::var("PATH").unwrap())
+}
+
+/// What TLC answers on the sample as committed, without a JVM: the model
+/// passes, its accept trace is allowed, and its reject trace (the one with a
+/// crash) is disallowed at step 3 and breaks AppliedOnce. The at-once test
+/// holds the real TLC to the same answers.
+const SAMPLE_TLC: &str = r#"for spec; do :; done
+completed='Model checking completed. No error has been found.'
+case $(cat "$spec" "${spec%.tla}.cfg") in
+*crash*'INVARIANT TruefitUnfinished'*)
+  echo "$completed"
+  echo 'The depth of the complete state graph search is 3.' ;;
+*'INVARIANT TruefitUnfinished'*) echo 'Error: Invariant TruefitUnfinished is violated.' ;;
+*'MODULE TruefitTrace'*) echo 'Error: Invariant AppliedOnce is violated.' ;;
+*) echo "$completed" ;;
+esac
+"#;
 
 /// A model's checks, one JVM each, run at most four (or the
 /// host's CPUs) at once, each answered in its trace's place.
@@ -2325,8 +2346,13 @@ fn promises_are_checked_and_reached_unreached_unchecked_or_kept() {
         .unwrap();
     assert_eq!(task["evidence"]["promises"][0]["promise"], "applied-once");
     assert_eq!(task["summary"], "model queue does not back applied-once");
-    let (code, _) = truefit_c1_in(&dir, &["model"]);
-    assert_eq!(code, Some(0));
+    let (code, out) = answer(
+        Command::new(env!("CARGO_BIN_EXE_truefit"))
+            .arg("model")
+            .current_dir(&dir)
+            .env("PATH", stand_in_java(&dir, SAMPLE_TLC)),
+    );
+    assert_eq!(code, Some(0), "{out:#}");
     let (code, out) = truefit_in(&dir, &["promise"]);
     assert_eq!(code, Some(1));
     assert!(
