@@ -1,0 +1,16 @@
+{
+  "tree": "2980d4819c4b63a11de7917a390a0b5aad1daa68+d1fba762150c532c",
+  "picker": "codex:01a25378-87bf-7d92-9329-bf8b9b9efb07:default",
+  "author": "claude-code:f342e882-2c66-5159-ae67-591eb5af89c3:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/promise.rs:484:5: replace tasks -> Result<Vec<Value>, Vec<Value>> with Ok(vec![])",
+        "why": "This suppresses the task that gives pytest collection guidance for unnamed promise tests, and the added CLI test only exercises help output.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 16
+}

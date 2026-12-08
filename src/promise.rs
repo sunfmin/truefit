@@ -554,7 +554,7 @@ pub fn tasks(root: &Path, config: &Config) -> Result<Vec<Value>, Vec<Value>> {
             "summary": format!("{} promises' `test` checks name no test", unnamed.len()),
             "files": [CONFIG],
             "evidence": {"promises": unnamed, "tests": config.promises.tests},
-            "steps": format!("For each promise in `evidence`, find the test that breaks when the promise does, or write it and see it fail with the promise broken, and name it in the promise's check, `test <name>[, <name>...]`, by the name the suite lists. Declare `[promises] tests` in {CONFIG}, a command that prints the suite's tests one per line (`cargo test --workspace -- --list`, `swift test list`, `go test -list . ./...`), where none is. Commit {CONFIG} and the tests."),
+            "steps": format!("For each promise in `evidence`, find the test that breaks when the promise does, or write it and see it fail with the promise broken, and name it in the promise's check, `test <name>[, <name>...]`, by the name the suite lists. Declare `[promises] tests` in {CONFIG}, a command that prints the suite's tests one per line (`cargo test --workspace -- --list`, `swift test list`, `go test -list . ./...`, `uv run -q pytest --collect-only -q`), where none is. Commit {CONFIG} and the tests."),
             "accept": "truefit promise",
         }));
     }
