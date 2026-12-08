@@ -281,6 +281,14 @@
       "commits_90d": 21,
       "commits_total": 21,
       "reason": "Deep enough: it is the one place argv becomes a call and an answer becomes an exit code. Each command's arm reads its flags into one call of its module (contract, sim, model, promise, next) and print alone decides stdout and exit 0, 1 or 2; no policy of a tie lives here. Its 21 commits are a new command or flag each, and modules moved out (a mod line). Moving each command's flags into its module would spread the command line over five modules; a table of commands would add an interface over five arms that share no shape."
+    },
+    {
+      "suite": "rust",
+      "file": "src/kept.rs",
+      "prod_lines": 231,
+      "commits_90d": 14,
+      "commits_total": 14,
+      "reason": "Deep enough once faults answers for both reasons: three functions (faults, judge, why_ended), all called by promise, over the policy of when a reason stops holding: a date, a path that appears, an issue factorium closes, for good, or a grace counted from git blame, with what each says to the agent. judge and why_ended stay two: a kept promise has no check and a why excuses a cheaper one, with different ends, graces and answers; what they share (passed, changed, issue) is already one private function each. Tests cross the binary alone."
     }
   ],
   "kept_spans": [
