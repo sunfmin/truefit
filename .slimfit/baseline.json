@@ -202,6 +202,18 @@
       "test": "truefit::bin/truefit::history::tests::code_is_no_dot_or_test_directory_nor_docs_nor_truefits_own_and_a_model_check_covers_its_files",
       "hash": "1d3b2402d1af777d",
       "reason": "Eighteen paths told code or not, one named in each failure; the fixture holds only an awk file, truefit.toml and one model's spec, and adding the rest to its history would change the task counts it asserts and hide which path failed."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::span::tests::hunks_are_the_lines_removed_and_added",
+      "hash": "da5d6e326967513a",
+      "reason": "Asserts the exact lines of hunks that replace, only remove and only add, and where a range just meets a span or just misses it; the stale-model test sees only whether a function was touched, not the lines at a boundary."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::span::tests::names_are_listed_names_and_prose_is_none",
+      "hash": "82258254e96676e3",
+      "reason": "Asserts the names read from a list with notes in parentheses and a Type::method, and None for prose and for nothing; the fixed-often test asserts nothing about covers' names, and no sample declares such a list."
     }
   ],
   "kept_files": [
