@@ -3385,6 +3385,7 @@ fn a_stand_in_its_wrapper_cannot_start_fails_each_case() {
     for (tag, fake, mode, why) in [
         ("mode", "#!/bin/sh\n", "644", "not executable"),
         ("interpreter", "#!/no/such/sh\n", "755", "`/no/such/sh`"),
+        ("directory", "#!/bin\n", "755", "`/bin`"),
         ("crlf", "#!/bin/sh\r\n", "755", "`/bin/sh\r`"),
         ("env", "#!/usr/bin/env no-such\n", "755", "`no-such`"),
         (
@@ -3436,6 +3437,32 @@ fn a_stand_in_that_is_a_module_its_wrapper_loads_need_not_be_executable() {
     let (_, out) = truefit_in(&dir, &["contract", "--real"]);
     let case = &out["standins"][0]["cases"][0];
     assert_eq!(case["standin"]["stdout"], "module hi\n", "{out:#}");
+}
+
+#[test]
+fn only_a_program_behind_a_wrapper_is_given_by_another_path() {
+    let dir = wrapped("as-written", "#!/bin/sh\necho \"$0 $1\"\n", "755");
+    let toml = std::fs::read_to_string(dir.join("truefit.toml")).unwrap();
+    let case = |run: &str, real: &str| {
+        let toml = toml
+            .replace(r#"["tests/wrap", "tests/fake-x"]"#, run)
+            .replace(r#"["tests/wrap", "tests/real-x"]"#, real);
+        std::fs::write(dir.join("truefit.toml"), toml).unwrap();
+        let (_, out) = truefit_in(&dir, &["contract", "--real"]);
+        out["standins"][0]["cases"][0].clone()
+    };
+    // Run by truefit itself, it says the path it was started by.
+    let direct = case(r#"["tests/fake-x"]"#, r#"["tests/real-x"]"#);
+    let said = direct["standin"]["stdout"].as_str().unwrap();
+    assert!(said.starts_with('/') && said.ends_with("/tests/fake-x hi\n"));
+    // A word with a `/` that names nothing, outside `standins`, is an argument.
+    let argument = case(r#"["tests/real-x", "a/b"]"#, r#"["tests/fake-x"]"#);
+    let said = argument["standin"]["stdout"].as_str().unwrap();
+    assert!(said.ends_with("/tests/real-x a/b\n"), "{argument:#}");
+    // `real` with no word in the stand-in's place is its own first word.
+    let shorter = case(r#"["tests/wrap", "tests/fake-x"]"#, r#"["tests/wrap"]"#);
+    assert_eq!(shorter["standin"]["stdout"], "tests/fake-x hi\n");
+    assert_eq!(shorter["real"]["exit"], 127, "{shorter:#}");
 }
 
 #[test]
