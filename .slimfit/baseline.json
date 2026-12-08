@@ -190,6 +190,18 @@
       "test": "truefit::bin/truefit::tlc::tests::tlc_output_is_read_for_its_error_behaviour_states_and_depth",
       "hash": "1c643f894a9441d6",
       "reason": "Asserts the error, the whole behaviour (a variable without its conjunction mark too), states and depth of one output; the action-property test asserts only the broken property's name and step, and a real TLC run cannot be given this output."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::history::tests::a_fits_task_lands_no_fix_whatever_its_words",
+      "hash": "f4d378b087583d42",
+      "reason": "Eight subjects, each fit's task with and without a version and the near misses that are no landing of one; the fixture's git history holds one such landing, and a commit for each row would add git runs and change the counts that test asserts."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::history::tests::code_is_no_dot_or_test_directory_nor_docs_nor_truefits_own_and_a_model_check_covers_its_files",
+      "hash": "1d3b2402d1af777d",
+      "reason": "Eighteen paths told code or not, one named in each failure; the fixture holds only an awk file, truefit.toml and one model's spec, and adding the rest to its history would change the task counts it asserts and hide which path failed."
     }
   ],
   "kept_files": [
