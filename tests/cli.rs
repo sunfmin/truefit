@@ -139,7 +139,7 @@ fn help_is_the_manual() {
 }
 
 #[test]
-fn each_commands_help_is_its_section_of_the_manual() {
+fn each_commands_help_is_its_section_and_an_unknown_command_exits_2_naming_the_manual() {
     let manual = include_str!("../src/manual.md");
     for command in ["contract", "sim", "model", "promise", "next"] {
         for flag in ["--help", "-h"] {
@@ -156,18 +156,12 @@ fn each_commands_help_is_its_section_of_the_manual() {
             assert!(after.is_empty() || after.starts_with("## "), "{command}");
         }
     }
-    assert_eq!(truefit(&["frob", "--help"]).status.code(), Some(2));
-}
-
-#[test]
-fn an_unknown_command_exits_2_and_names_the_manual() {
-    let out = truefit(&["frob"]);
-    assert_eq!(out.status.code(), Some(2));
-    assert!(
-        String::from_utf8(out.stderr)
-            .unwrap()
-            .contains("truefit --help")
-    );
+    for unknown in [&["frob"][..], &["frob", "--help"]] {
+        let out = truefit(unknown);
+        assert_eq!(out.status.code(), Some(2), "{unknown:?}");
+        let said = String::from_utf8(out.stderr).unwrap();
+        assert!(said.contains("truefit --help"), "{unknown:?}: {said}");
+    }
 }
 
 /// On one copy of the plutil sample: its stand-ins run every case; the true
