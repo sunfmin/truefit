@@ -341,6 +341,14 @@
       "commits_90d": 5,
       "commits_total": 5,
       "reason": "Deep already: one module holds all TLC knowledge (pinned install with checksum, bounded JVM run, reading TLC's output into states/depth/behaviour, TLC config and TLA+ value languages) behind a dozen small functions model.rs calls; no pass-throughs, its tests go through those functions, and its churn is TLC facts added in place, not a concept spread over modules."
+    },
+    {
+      "suite": "rust",
+      "file": "src/host.rs",
+      "prod_lines": 153,
+      "commits_90d": 7,
+      "commits_total": 7,
+      "reason": "Deep already: each function hides a real host effect behind one call (process-group kill at a limit, reading a #! line for whether a program can start without running it, PATH lookup, git, scratch dirs, records under .truefit); its callers never touch Command or the filesystem for these, and its churn is new host facts added in place."
     }
   ],
   "kept_spans": [
