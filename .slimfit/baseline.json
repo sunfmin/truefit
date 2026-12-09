@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 4049,
-      "test_lines": 3977,
-      "tests": 87,
+      "prod_lines": 4131,
+      "test_lines": 4118,
+      "tests": 93,
       "failures": 0,
       "test_seconds": 0.012,
-      "covered_lines": 3252,
+      "covered_lines": 3327,
       "uncovered_lines": 0
     }
   },
@@ -235,6 +235,30 @@
       "test": "truefit::bin/truefit::suite::tests::a_test_is_listed_by_its_whole_name_after_a_separator_commas_and_all",
       "hash": "d04e6a3392982f4a",
       "reason": "Eleven names looked for in one listing: each separator, a bare line, a name's start or end alone, the count line, and commas beside plain names, each with the exact names missing; the binary's test runs five promises and would need a run of truefit for each row."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::cli::a_stand_in_that_is_a_module_its_wrapper_loads_need_not_be_executable",
+      "hash": "bcecf19beeeeb80b",
+      "reason": "Its setup conflicts with the wrapper test's: its wrapper runs the stand-in through `sh` and the stand-in is a 644 module, while a_wrapper_is_given_each_sides_program_by_a_path_that_holds_where_the_case_runs checks a wrapper that execs an executable program; folding one changes what the other checks, and its assertion (a non-executable module passes and answers) maps to none there."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::contract::tests::differ_names_each_compared_part_that_differs",
+      "hash": "68fdd71883628b1d",
+      "reason": "A pure unit test of differ: an equal part left out of the compared list is no difference, and files are compared. The CLI sample test checks only the differ list of all three of exit, stdout and stderr on a spawned plutil run, so neither of its other assertions maps, and the setups (in-memory Answers vs a real sample) cannot be folded."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::model::tests::a_models_heap_is_1024_mb_unless_declared",
+      "hash": "0da9359a3a76e993",
+      "reason": "The default heap is model.rs's own fact; history's code-classification test parses a [[model]] without heap but asserts nothing about it, so the assertion maps nowhere, and folding it there would hide a model default in another module's test."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::prose::tests::split_ends_a_sentence_at_a_numbered_item_and_a_blank_line",
+      "hash": "e60673bc09afbc60",
+      "reason": "Its assertion (a numbered item and a blank line each end a sentence) maps to none in split_finds_sentences_with_their_lines_but_not_code_or_headings; both are one pure call with no setup to share, so a merge saves nothing and would only hide which rule of split failed."
     }
   ],
   "kept_files": [
@@ -309,6 +333,22 @@
       "commits_90d": 13,
       "commits_total": 13,
       "reason": "Deep enough: two functions, tasks for next (marks and what no check can cover taken out, with notes) and found for promise (every owed task, to accept a mark's hash), over reading git's log for fixes, their issues' titles, fits' own landings, what is code, what a check covers, and the kept seeds no promise names. Both callers need their own one: next must not ask what is marked, promise must know it. Splitting fixed-often from failing-seed would add a module for one function of thirty lines. Unit tests hit only its two pure tables (code, fit_landing); the rest crosses the binary."
+    },
+    {
+      "suite": "rust",
+      "file": "src/tlc.rs",
+      "prod_lines": 279,
+      "commits_90d": 5,
+      "commits_total": 5,
+      "reason": "Deep already: one module holds all TLC knowledge (pinned install with checksum, bounded JVM run, reading TLC's output into states/depth/behaviour, TLC config and TLA+ value languages) behind a dozen small functions model.rs calls; no pass-throughs, its tests go through those functions, and its churn is TLC facts added in place, not a concept spread over modules."
+    },
+    {
+      "suite": "rust",
+      "file": "src/host.rs",
+      "prod_lines": 153,
+      "commits_90d": 7,
+      "commits_total": 7,
+      "reason": "Deep already: each function hides a real host effect behind one call (process-group kill at a limit, reading a #! line for whether a program can start without running it, PATH lookup, git, scratch dirs, records under .truefit); its callers never touch Command or the filesystem for these, and its churn is new host facts added in place."
     }
   ],
   "kept_spans": [
@@ -351,7 +391,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 11,
-      "test_seconds": 31.915
+      "test_seconds": 32.226
     }
   }
 }

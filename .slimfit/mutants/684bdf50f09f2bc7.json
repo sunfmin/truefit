@@ -1,0 +1,28 @@
+{
+  "tree": "e2aba427a9b2b41706cd2855f283dc181875bb20+d1fba762150c532c",
+  "picker": "codex:01a25b5f-744a-7e30-ad02-a1273898dd90:default",
+  "author": "claude-code:c4ee2fda-bfb3-5c38-8b58-1aa085ba1d76:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/contract.rs:784:59: replace > with >= in answer",
+        "why": "The merged test checks the wrapper-only exit code, so it could miss a change at the argument-count boundary that still exits 127.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "src/contract.rs:354:20: replace &= with |= in real_run",
+        "why": "The merged test checks each side’s output but never checks whether a failing case makes the overall `contract --real` command fail.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "tests/cli.rs:3412: a_wrapper_is_given_each_sides_program_by_a_path_that_holds_where_the_case_runs",
+      "tests/cli.rs:3486: only_a_program_behind_a_wrapper_is_given_by_another_path"
+    ]
+  },
+  "added_lines": 0
+}
