@@ -763,3 +763,53 @@ whose title says lost changes `ledger.awk` too: none of these counts.
 The answer has the shape of `slimfit next --all`'s, so a factorium
 `[idle]` tasks line files its tasks as issues, one open issue per kind:
 `tasks = "slimfit --version && slimfit next --all && truefit next --all"`.
+
+## How truefit itself is made
+
+For an agent comparing truefit with its siblings (slimfit, docfit), or
+changing it; the repo is github.com/sunfmin/truefit.
+
+Its decisions, in `docs/adr/`, the newest last:
+
+- `0001-truefit-holds-the-ties-between-tests-models-and-the-real-system.md`:
+  what truefit is and is not.
+- `0002-a-promise-registry-ties-each-promise-to-its-check-up-a-fixed-ladder.md`:
+  `truefit promise` and its ladder.
+- `0003-releases-are-signed-and-notarized-by-the-taps-workflow.md`: the
+  release, below; it follows slimfit's ADR 0013 and adds only what is
+  truefit's.
+
+Its release, `packaging/release.sh`, which with no command prints its usage
+and exits 2. It signs nothing and takes no secret: the tap
+sunfmin/homebrew-tap signs, notarizes and publishes.
+
+- `build vX.Y.Z <outdir>`: builds `aarch64-apple-darwin` and
+  `x86_64-apple-darwin` with the version stamped (`TRUEFIT_RELEASE`, read
+  by build.rs; Cargo.toml is not edited), checks `truefit --version` says
+  it, and `lipo -create`s them: `<outdir>` holds the universal `truefit`
+  and the formula `truefit.rb`, its `url` and `sha256` left as `@URL@` and
+  `@SHA256@` for the tap.
+- `cut vX.Y.Z`: what factorium runs (`factorium.toml` `[cut]`, limit
+  2700 s) in a worktree at the base's tip; then factorium tags HEAD and
+  upgrades the formula. It builds, pushes the tag, runs `gh workflow run
+  release.yml -R sunfmin/homebrew-tap -f repo=truefit -f tag=vX.Y.Z`, and
+  waits for that run, at most `RELEASE_WAIT_LIMIT` seconds from its start
+  (2400), polling every `RELEASE_POLL` seconds (5 for the run to appear,
+  15 for it to end). It needs only `gh` logged in as a user who may push
+  truefit and dispatch the tap's workflow. A failing `gh` poll is tried
+  again; a run GitHub never gave a runner is dispatched again on the same
+  tag, within the limit; any other red run fails the cut, its annotations
+  and failed log printed. A cut that ends early cancels the run it last
+  dispatched. The tag it pushed is taken away when it ends, as factorium's
+  own tag step fails on a tag origin already has; a tag origin already had
+  on HEAD stays, one on another commit fails the cut.
+- `check-tag vX.Y.Z`: exits 0 if `cut` would take the version, 2 if not.
+- `dry`: the build at the development form, `X.Y.Z+<commits>.g<commit>[.dirty]`,
+  its formula checked; publishes nothing. `DIST` names another directory
+  than `dist/`.
+
+What the gate (`gate.sh`) checks of it, publishing nothing: `check-tag` on
+good and bad tags; `packaging/release-test.sh`, the cut above with `gh`,
+`cargo`, `lipo` and `rustup` faked, origin a bare repo, and an environment
+of `PATH` and `HOME` only; `dry`; and a clone made with `--no-tags`, whose
+`truefit --version` must be the development form.

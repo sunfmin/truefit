@@ -1,35 +1,11 @@
 #!/bin/sh
 # One version of truefit (ADR 0003): this repo builds it; sunfmin/homebrew-tap's
-# release workflow signs, notarizes and publishes it. factorium.toml's cut step
-# runs `packaging/release.sh cut $FACTORIUM_VERSION` in a worktree at the base's
-# tip, then factorium tags what it left at HEAD and `brew upgrade`s the formula.
+# release workflow signs, notarizes and publishes it.
 #
-#   release.sh build <vX.Y.Z> <outdir>
-#                             build aarch64 and x86_64 with the tag's version
-#                             stamped (build.rs, TRUEFIT_RELEASE; Cargo.toml is
-#                             not edited), check `truefit --version` says it,
-#                             `lipo -create` them: <outdir> holds the universal
-#                             `truefit` and the formula `truefit.rb`, its url
-#                             and sha256 left as @URL@ and @SHA256@ for the tap
-#                             to fill in. Signs nothing, needs no secret.
-#   release.sh cut <vX.Y.Z>   build, push the tag to origin, run the tap's
-#                             release.yml on it and wait for that run, bounded
-#                             (RELEASE_WAIT_LIMIT seconds from its start, default
-#                             2400; RELEASE_POLL seconds between polls, default
-#                             5 for the run to appear, 15 for it to end); a gh
-#                             poll that fails is logged and tried again on the
-#                             next poll. A run GitHub never gave a runner is
-#                             dispatched again within that limit; any other red
-#                             run fails the cut. Each red run's annotations are
-#                             printed. A cut that ends early cancels the run it
-#                             last dispatched before it takes its tag away;
-#                             publishes nothing from this host
-#   release.sh check-tag <vX.Y.Z>  exit 0 if cut would take the version, 2 if not
-#   release.sh dry            what the gate runs: build at the development form
-#                             X.Y.Z+<commits>.g<commit>[.dirty], check the
-#                             formula, publish nothing
+#   release.sh build <vX.Y.Z> <outdir> | cut <vX.Y.Z> | check-tag <vX.Y.Z> | dry
 #
-# DIST names another directory than dist/.
+# What each does, its variables, and what the gate checks of it are the
+# manual's: `truefit --help`, section "How truefit itself is made".
 set -eu
 cd "$(dirname "$0")/.."
 PATH="$PATH:$HOME/.cargo/bin"
