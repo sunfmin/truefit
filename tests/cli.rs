@@ -3409,21 +3409,6 @@ args = ["hi"]
 }
 
 #[test]
-fn a_wrapper_is_given_each_sides_program_by_a_path_that_holds_where_the_case_runs() {
-    let dir = wrapped("given", "#!/bin/sh\necho \"fake $0 $1\"\n", "755");
-    let (code, out) = truefit_in(&dir, &["contract"]);
-    assert_eq!(code, Some(0), "{out:#}");
-    let (_, out) = truefit_in(&dir, &["contract", "--real"]);
-    let case = &out["standins"][0]["cases"][0];
-    // Each side's own answer, its path as truefit.toml writes it.
-    assert_eq!(
-        case["standin"]["stdout"], "fake tests/fake-x hi\n",
-        "{out:#}"
-    );
-    assert_eq!(case["real"]["stdout"], "real tests/real-x hi\n", "{out:#}");
-}
-
-#[test]
 fn a_stand_in_its_wrapper_cannot_start_fails_each_case() {
     for (tag, fake, mode, why) in [
         ("mode", "#!/bin/sh\n", "644", "not executable"),
@@ -3456,6 +3441,25 @@ fn a_stand_in_its_wrapper_cannot_start_fails_each_case() {
     }
 }
 
+/// Only behind a wrapper is a stand-in read for whether it starts: one truefit
+/// runs itself is started, and the fault is what starting it said.
+#[test]
+fn a_stand_in_run_without_a_wrapper_is_started_not_read_first() {
+    let dir = wrapped("unwrapped", "#!/bin/sh\n", "644");
+    let toml = std::fs::read_to_string(dir.join("truefit.toml")).unwrap();
+    let direct = toml.replace(r#"["tests/wrap", "tests/fake-x"]"#, r#"["tests/fake-x"]"#);
+    std::fs::write(dir.join("truefit.toml"), direct).unwrap();
+    let (code, out) = truefit_in(&dir, &["contract"]);
+    assert_eq!(code, Some(1), "{out:#}");
+    let case = &out["standins"][0]["cases"][0];
+    assert_eq!(case["result"], "cannot run", "{out:#}");
+    let fault = case["fault"].as_str().unwrap();
+    assert!(
+        fault.starts_with("cannot run `") && !fault.contains("cannot be started"),
+        "{fault}"
+    );
+}
+
 #[test]
 fn a_stand_in_that_rightly_exits_2_behind_its_wrapper_passes() {
     for (tag, first) in [
@@ -3483,8 +3487,10 @@ fn a_stand_in_that_is_a_module_its_wrapper_loads_need_not_be_executable() {
 }
 
 #[test]
-fn only_a_program_behind_a_wrapper_is_given_by_another_path() {
-    let dir = wrapped("as-written", "#!/bin/sh\necho \"$0 $1\"\n", "755");
+fn a_wrapper_is_given_each_sides_program_by_a_path_that_holds_where_the_case_runs_and_only_it() {
+    let dir = wrapped("as-written", "#!/bin/sh\necho \"fake $0 $1\"\n", "755");
+    let (code, out) = truefit_in(&dir, &["contract"]);
+    assert_eq!(code, Some(0), "{out:#}");
     let toml = std::fs::read_to_string(dir.join("truefit.toml")).unwrap();
     let case = |run: &str, real: &str| {
         let toml = toml
@@ -3494,17 +3500,28 @@ fn only_a_program_behind_a_wrapper_is_given_by_another_path() {
         let (_, out) = truefit_in(&dir, &["contract", "--real"]);
         out["standins"][0]["cases"][0].clone()
     };
-    // Run by truefit itself, it says the path it was started by.
+    // Behind a wrapper, each side's own answer, its path as truefit.toml writes it.
+    let both = case(
+        r#"["tests/wrap", "tests/fake-x"]"#,
+        r#"["tests/wrap", "tests/real-x"]"#,
+    );
+    assert_eq!(
+        both["standin"]["stdout"], "fake tests/fake-x hi\n",
+        "{both:#}"
+    );
+    assert_eq!(both["real"]["stdout"], "real tests/real-x hi\n", "{both:#}");
+    // Only a program behind a wrapper is given by another path:
+    // run by truefit itself, it says the path it was started by.
     let direct = case(r#"["tests/fake-x"]"#, r#"["tests/real-x"]"#);
     let said = direct["standin"]["stdout"].as_str().unwrap();
-    assert!(said.starts_with('/') && said.ends_with("/tests/fake-x hi\n"));
+    assert!(said.starts_with("fake /") && said.ends_with("/tests/fake-x hi\n"));
     // A word with a `/` that names nothing, outside `standins`, is an argument.
     let argument = case(r#"["tests/real-x", "a/b"]"#, r#"["tests/fake-x"]"#);
     let said = argument["standin"]["stdout"].as_str().unwrap();
     assert!(said.ends_with("/tests/real-x a/b\n"), "{argument:#}");
     // `real` with no word in the stand-in's place is its own first word.
     let shorter = case(r#"["tests/wrap", "tests/fake-x"]"#, r#"["tests/wrap"]"#);
-    assert_eq!(shorter["standin"]["stdout"], "tests/fake-x hi\n");
+    assert_eq!(shorter["standin"]["stdout"], "fake tests/fake-x hi\n");
     assert_eq!(shorter["real"]["exit"], 127, "{shorter:#}");
 }
 
