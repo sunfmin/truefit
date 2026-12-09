@@ -333,6 +333,14 @@
       "commits_90d": 13,
       "commits_total": 13,
       "reason": "Deep enough: two functions, tasks for next (marks and what no check can cover taken out, with notes) and found for promise (every owed task, to accept a mark's hash), over reading git's log for fixes, their issues' titles, fits' own landings, what is code, what a check covers, and the kept seeds no promise names. Both callers need their own one: next must not ask what is marked, promise must know it. Splitting fixed-often from failing-seed would add a module for one function of thirty lines. Unit tests hit only its two pure tables (code, fit_landing); the rest crosses the binary."
+    },
+    {
+      "suite": "rust",
+      "file": "src/tlc.rs",
+      "prod_lines": 279,
+      "commits_90d": 5,
+      "commits_total": 5,
+      "reason": "Deep already: one module holds all TLC knowledge (pinned install with checksum, bounded JVM run, reading TLC's output into states/depth/behaviour, TLC config and TLA+ value languages) behind a dozen small functions model.rs calls; no pass-throughs, its tests go through those functions, and its churn is TLC facts added in place, not a concept spread over modules."
     }
   ],
   "kept_spans": [
