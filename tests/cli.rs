@@ -164,6 +164,18 @@ fn each_commands_help_is_its_section_and_an_unknown_command_exits_2_naming_the_m
     }
 }
 
+/// The manual names every decision of docs/adr/ by its file, so an agent
+/// learns what truefit decided from the help, not by listing the repo.
+#[test]
+fn the_manual_names_each_decision() {
+    let manual = include_str!("../src/manual.md");
+    let adrs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/adr");
+    for entry in std::fs::read_dir(adrs).unwrap() {
+        let name = entry.unwrap().file_name().into_string().unwrap();
+        assert!(manual.contains(&name), "the manual does not name {name}");
+    }
+}
+
 /// On one copy of the plutil sample: its stand-ins run every case; the true
 /// one agrees with plutil and its real run is recorded; the wrong one differs
 /// and both answers are printed.
