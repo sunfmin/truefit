@@ -247,6 +247,12 @@
       "test": "truefit::bin/truefit::contract::tests::differ_names_each_compared_part_that_differs",
       "hash": "68fdd71883628b1d",
       "reason": "A pure unit test of differ: an equal part left out of the compared list is no difference, and files are compared. The CLI sample test checks only the differ list of all three of exit, stdout and stderr on a spawned plutil run, so neither of its other assertions maps, and the setups (in-memory Answers vs a real sample) cannot be folded."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::model::tests::a_models_heap_is_1024_mb_unless_declared",
+      "hash": "0da9359a3a76e993",
+      "reason": "The default heap is model.rs's own fact; history's code-classification test parses a [[model]] without heap but asserts nothing about it, so the assertion maps nowhere, and folding it there would hide a model default in another module's test."
     }
   ],
   "kept_files": [
