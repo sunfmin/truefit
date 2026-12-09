@@ -253,6 +253,12 @@
       "test": "truefit::bin/truefit::model::tests::a_models_heap_is_1024_mb_unless_declared",
       "hash": "0da9359a3a76e993",
       "reason": "The default heap is model.rs's own fact; history's code-classification test parses a [[model]] without heap but asserts nothing about it, so the assertion maps nowhere, and folding it there would hide a model default in another module's test."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::prose::tests::split_ends_a_sentence_at_a_numbered_item_and_a_blank_line",
+      "hash": "e60673bc09afbc60",
+      "reason": "Its assertion (a numbered item and a blank line each end a sentence) maps to none in split_finds_sentences_with_their_lines_but_not_code_or_headings; both are one pure call with no setup to share, so a merge saves nothing and would only hide which rule of split failed."
     }
   ],
   "kept_files": [
