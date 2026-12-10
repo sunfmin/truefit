@@ -259,6 +259,12 @@
       "test": "truefit::bin/truefit::prose::tests::split_ends_a_sentence_at_a_numbered_item_and_a_blank_line",
       "hash": "e60673bc09afbc60",
       "reason": "Its assertion (a numbered item and a blank line each end a sentence) maps to none in split_finds_sentences_with_their_lines_but_not_code_or_headings; both are one pure call with no setup to share, so a merge saves nothing and would only hide which rule of split failed."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::cli::a_wrapper_is_given_each_sides_program_by_a_path_that_holds_where_the_case_runs_and_only_it",
+      "hash": "c76bc20578d24025",
+      "reason": "Its assertions (each side's $0 and args behind an exec wrapper, a direct run's absolute path, a slash word as argument, a shorter real exiting 127) have no counterpart in the module test, which asserts only 'module hi' behind an 'exec sh' wrapper. The setups conflict: the module test replaces the wrapper and makes the stand-in non-executable (644), which breaks this test's direct-run case."
     }
   ],
   "kept_files": [
@@ -391,7 +397,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 11,
-      "test_seconds": 32.226
+      "test_seconds": 36.101
     }
   }
 }
