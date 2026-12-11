@@ -265,6 +265,12 @@
       "test": "truefit::cli::a_wrapper_is_given_each_sides_program_by_a_path_that_holds_where_the_case_runs_and_only_it",
       "hash": "c76bc20578d24025",
       "reason": "Its assertions (each side's $0 and args behind an exec wrapper, a direct run's absolute path, a slash word as argument, a shorter real exiting 127) have no counterpart in the module test, which asserts only 'module hi' behind an 'exec sh' wrapper. The setups conflict: the module test replaces the wrapper and makes the stand-in non-executable (644), which breaks this test's direct-run case."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::cli::a_failing_seed_whose_invariant_no_promise_names_is_owed_one",
+      "hash": "e54711955e1b5de2",
+      "reason": "its assertions (a failing-seed-promise task for an invariant no promise names, its evidence, marking it not) map to none in the nondet test or any other; merging would make it run on the seeds the nondeterministic sim kept instead of the real sim's --seeds 10, changing what it checks"
     }
   ],
   "kept_files": [
