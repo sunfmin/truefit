@@ -307,6 +307,12 @@
       "test": "truefit::bin/truefit::suite::tests::a_failed_listing_says_its_exit_code_and_the_end_of_its_stderr",
       "hash": "8da8e0222c6c97f2",
       "reason": "Asserts the exact failure message for four listings (exit with stderr, blank stderr, a signal, a 25-line stderr cut to its last 20); the CLI test never fails a listing"
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::tlc::tests::a_value_tlc_wraps_stays_its_variables_even_where_it_holds_an_equals_sign",
+      "hash": "d00fed30eb143f4e",
+      "reason": "Asserts a value TLC wraps over lines, holding ' = ', stays one variable; the other test's output has no wrapped value, and folding it in would hide which parse behaviour failed, for 0.003s"
     }
   ],
   "kept_files": [
