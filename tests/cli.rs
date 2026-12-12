@@ -375,6 +375,7 @@ fn faults_exit_2() {
         (config("empty", ""), vec!["contract", "--real", "nobody"]),
         (config("args", ""), vec!["contract", "--frob"]),
         (config("next-args", ""), vec!["next", "--frob"]),
+        (config("check-args", ""), vec!["check", "--frob"]),
         (
             config("next-unknown", "[contract]\nfresh = 1\n"),
             vec!["next"],
@@ -4125,7 +4126,25 @@ fault = "down"
         cases.contains("\"case\":\"hello\"") && !cases.contains("\"ran\""),
         "{cases}"
     );
-    assert!(summary("unmarked", "unmarked-candidate", "fix").contains("truefit promise --mark"));
+    let mark = summary("unmarked", "unmarked-candidate", "fix");
+    assert!(mark.contains("truefit promise --mark"), "{mark}");
+    // Marked a promise, it fails until a [[promise]] registers it.
+    let hash = mark
+        .split("--mark ")
+        .nth(1)
+        .unwrap()
+        .split(' ')
+        .next()
+        .unwrap();
+    let dir = std::env::temp_dir().join(format!(
+        "truefit-test-{}-check-unmarked",
+        std::process::id()
+    ));
+    assert_eq!(
+        truefit_in(&dir, &["promise", "--mark", hash, "promise"]).0,
+        Some(1)
+    );
+    assert!(summary("unmarked", "unregistered-promise", "fix").contains("register it"));
     let (_, out) = truefit_in(&project("check-empty", &[], Some("")), &["check"]);
     assert_eq!(
         out["promises"]["sources"],
