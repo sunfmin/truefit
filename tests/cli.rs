@@ -489,7 +489,7 @@ fn next_gives_each_kind_of_task_once_on_the_sample_with_its_evidence() {
         differ["files"],
         serde_json::json!(["./plutil-wrong", ".truefit/plutil-wrong.differ.json"])
     );
-    let lint = &differ["evidence"]["real_run"]["cases"][0];
+    let lint = &differ["evidence"]["real_run"]["answers"][0];
     assert_eq!(lint["case"], "lint-bad");
     assert_eq!(lint["real"]["exit"], 1);
     assert_ne!(lint["standin"], lint["real"]);
@@ -673,11 +673,10 @@ args = ["hi"]
         .unwrap()
         .stdout;
     let month = String::from_utf8(month).unwrap();
-    std::fs::write(
-        dir.join(".truefit/echo.json"),
-        format!(r#"{{"date": "{}", "version": null}}"#, month.trim()),
-    )
-    .unwrap();
+    let file = dir.join(".truefit/echo.json");
+    let mut record: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    record["date"] = month.trim().into();
+    std::fs::write(&file, record.to_string()).unwrap();
     let (code, out) = truefit_in(&dir, &["next", "--all"]);
     assert_eq!(code, Some(0), "{out:#}");
     assert_eq!(out["tasks"], serde_json::json!([]), "{out:#}");
@@ -4203,4 +4202,309 @@ fn check_blocks_eleven_stand_ins_with_two_registered_and_next_still_gives_the_ta
     assert_eq!(code, Some(0), "{out:#}");
     assert_eq!(out["counts"]["no-contract"], 9, "{out:#}");
     assert_eq!(out["counts"]["unregistered-promise"], 1, "{out:#}");
+}
+
+/// A contract behind a wrapper, with a module its stand-in loads (`inputs`)
+/// and a case dir, beside a second contract: what its real run is bound to.
+const BOUND: &str = r#"[[standin]]
+name = "e"
+run = ["tests/wrap", "tests/standins/fake-echo"]
+real = ["tests/wrap", "echo"]
+inputs = ["tests/standins/lib.sh"]
+no_faults = { why = "echo cannot fail", sha256 = "-" }
+
+[[standin.case]]
+name = "hi"
+dir = "cases/hi"
+args = ["hi"]
+
+[[standin]]
+name = "other"
+run = ["/bin/echo"]
+real = ["echo"]
+
+[[standin.case]]
+name = "c"
+args = ["x"]
+"#;
+
+fn bound(tag: &str) -> PathBuf {
+    project(
+        tag,
+        &[
+            ("tests/wrap", "#!/bin/sh\nexec \"$@\"\n", true),
+            (
+                "tests/standins/fake-echo",
+                "#!/bin/sh\n. \"$(dirname \"$0\")/lib.sh\"\necho \"$@\"\n",
+                true,
+            ),
+            ("tests/standins/lib.sh", "# loaded by fake-echo\n", false),
+            ("cases/hi/data.txt", "data\n", false),
+        ],
+        Some(BOUND),
+    )
+}
+
+/// `truefit check`'s judgment of stand-in `name`'s real run: None when it
+/// holds, else why not. Asserts check ran nothing real and wrote nothing.
+fn stale_in_check(dir: &Path, name: &str) -> Option<Vec<String>> {
+    let (_, out) = truefit_in(dir, &["check"]);
+    let runs = &out["real_runs"];
+    if runs["fresh"].as_array().unwrap().iter().any(|n| n == name) {
+        return None;
+    }
+    let stale = (runs["stale"].as_array().unwrap().iter())
+        .find(|s| s["name"] == name)
+        .unwrap_or_else(|| panic!("{out:#}"));
+    assert_eq!(stale["accept"], format!("truefit contract --real {name}"));
+    Some(serde_json::from_value(stale["why"].clone()).unwrap())
+}
+
+/// A real run's record binds the contract's inputs by digest: a change to
+/// any of them makes it stale at once, in `check` (which runs nothing real)
+/// and in `next`, and naming which; a change to anything else does not.
+#[test]
+fn a_real_run_is_stale_once_any_input_of_its_contract_changes_and_only_then() {
+    let dir = bound("bound");
+    let (code, out) = truefit_in(&dir, &["contract", "--real"]);
+    assert_eq!(code, Some(0), "{out:#}");
+    let record: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join(".truefit/e.json")).unwrap())
+            .unwrap();
+    let inputs: Vec<&String> = record["inputs"].as_object().unwrap().keys().collect();
+    assert_eq!(
+        inputs,
+        [
+            "cases/hi/data.txt",
+            "tests/standins/fake-echo",
+            "tests/standins/lib.sh",
+            "tests/wrap",
+            "truefit.toml [[standin]]"
+        ]
+    );
+    assert_eq!(record["cases"], serde_json::json!({"hi": "agree"}));
+    assert_eq!(record["digest"].as_str().unwrap().len(), 64);
+    assert_eq!(stale_in_check(&dir, "e"), None);
+    let (_, fresh) = truefit_in(&dir, &["check"]);
+
+    // Each input in turn, the stand-in changed with the real program's version the same among them.
+    let toml = |from: &str, to: &str| {
+        let text = BOUND.replacen(from, to, 1);
+        assert_ne!(text, BOUND);
+        ("truefit.toml", text, "truefit.toml [[standin]]")
+    };
+    let file = |path: &'static str| {
+        let text = std::fs::read_to_string(dir.join(path)).unwrap() + "# changed\n";
+        (path, text, path)
+    };
+    for (path, text, named) in [
+        file("tests/standins/fake-echo"),
+        file("tests/wrap"),
+        file("tests/standins/lib.sh"),
+        file("cases/hi/data.txt"),
+        toml("args = [\"hi\"]", "args = [\"ho\"]"),
+        toml("\"echo\"]\ninputs", "\"/bin/echo\"]\ninputs"),
+        toml(
+            "dir = \"cases/hi\"\n",
+            "dir = \"cases/hi\"\nstdin = \"x\"\n",
+        ),
+        toml("name = \"hi\"\n", "name = \"hi\"\nfiles = [\"out\"]\n"),
+        toml(
+            "no_faults = { why = \"echo cannot fail\", sha256 = \"-\" }\n",
+            "faults = [\"f\"]\n[[standin.case]]\nname = \"f\"\nfault = \"f\"\n",
+        ),
+        toml(
+            "inputs = [",
+            "normalise = [{ pattern = 'x', replace = 'y' }]\ninputs = [",
+        ),
+        toml("inputs = [", "compare = [\"exit\"]\ninputs = ["),
+    ] {
+        let was = std::fs::read(dir.join(path)).unwrap();
+        std::fs::write(dir.join(path), &text).unwrap();
+        let why = stale_in_check(&dir, "e").unwrap_or_else(|| panic!("{path}: still fresh"));
+        assert_eq!(
+            why,
+            [format!("its inputs changed since: {named}")],
+            "{path}"
+        );
+        let (_, next) = truefit_in(&dir, &["next", "--all"]);
+        let notes = next["notes"].to_string();
+        assert!(
+            notes.contains("stand-in e is stale (its inputs changed since"),
+            "{next:#}"
+        );
+        std::fs::write(dir.join(path), was).unwrap();
+        assert_eq!(stale_in_check(&dir, "e"), None, "{path} put back");
+    }
+
+    // Comments, order, what only describes it, and another contract are no input.
+    let reordered = format!(
+        "# a comment\n{}",
+        BOUND
+            .replace("name = \"e\"\n", "name = \"e\"\nneeds = \"echo\"\n")
+            .replace("echo cannot fail", "echo never fails")
+            .replace("args = [\"x\"]", "args = [\"y\"]")
+    );
+    std::fs::write(dir.join("truefit.toml"), reordered).unwrap();
+    std::fs::write(dir.join("README.md"), "unrelated\n").unwrap();
+    assert_eq!(stale_in_check(&dir, "e"), None);
+    assert!(stale_in_check(&dir, "other").unwrap()[0].contains("its inputs changed since"));
+    let (_, stale) = truefit_in(&dir, &["check"]);
+    assert_eq!(
+        stale["failing"], fresh["failing"],
+        "a stale real run fails no gate"
+    );
+}
+
+/// A run of every case again with nothing changed records the same; one
+/// whose real side now answers otherwise records which parts differ and
+/// keeps the last pass, writing neither side's output anywhere.
+#[test]
+fn a_rerun_records_the_same_and_a_differing_one_keeps_no_output() {
+    let dir = bound("rerun");
+    let read = |f: &str| std::fs::read_to_string(dir.join(".truefit").join(f)).unwrap();
+    assert_eq!(truefit_in(&dir, &["contract", "--real", "e"]).0, Some(0));
+    let first = read("e.json");
+    assert_eq!(truefit_in(&dir, &["contract", "--real", "e"]).0, Some(0));
+    assert_eq!(read("e.json"), first, "the same inputs, the same record");
+
+    let fake = dir.join("tests/standins/fake-echo");
+    std::fs::write(&fake, "#!/bin/sh\necho secret-token-123\n").unwrap();
+    let (code, out) = truefit_in(&dir, &["contract", "--real", "e"]);
+    assert_eq!(code, Some(1), "{out:#}");
+    assert_eq!(read("e.json"), first, "a differing run refreshes no pass");
+    let differ: Value = serde_json::from_str(&read("e.differ.json")).unwrap();
+    assert_eq!(differ["differ"], serde_json::json!({"hi": ["stdout"]}));
+    assert_eq!(differ["cases"], serde_json::json!({"hi": "differ"}));
+    assert_ne!(
+        differ["digest"],
+        serde_json::from_str::<Value>(&first).unwrap()["digest"]
+    );
+    assert!(!read("e.differ.json").contains("secret-token-123"));
+    // The one who ran it sees both answers.
+    assert_eq!(
+        out["standins"][0]["cases"][0]["standin"]["stdout"],
+        "secret-token-123\n"
+    );
+    let (_, next) = truefit_in(&dir, &["next", "--all"]);
+    let task = (next["tasks"].as_array().unwrap().iter())
+        .find(|t| t["kind"] == "differing-case")
+        .unwrap_or_else(|| panic!("{next:#}"));
+    assert_eq!(task["summary"], "stand-in e answers unlike `echo` in hi");
+    assert_eq!(
+        task["evidence"]["real_run"]["answers"][0]["standin"]["stdout"],
+        "secret-token-123\n"
+    );
+}
+
+/// A declared input that is not there fails the check and is no real run;
+/// a case not run keeps the last differing record; an input changed while
+/// the run ran records nothing.
+#[test]
+fn a_missing_input_a_case_not_run_and_an_input_changed_mid_run_record_nothing() {
+    let dir = bound("missing-input");
+    std::fs::remove_file(dir.join("tests/standins/lib.sh")).unwrap();
+    let (code, out) = truefit_in(&dir, &["check"]);
+    assert_eq!(code, Some(1), "{out:#}");
+    let kinds: Vec<&Value> = out["failing"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| &f["kind"])
+        .collect();
+    assert!(kinds.contains(&&Value::from("missing-input")), "{out:#}");
+    let (code, out) = truefit_in(&dir, &["contract", "--real", "e"]);
+    assert_eq!(code, Some(1), "{out:#}");
+    assert_eq!(out["standins"][0]["result"], "not run");
+    assert!(
+        out["standins"][0]["why"]
+            .as_str()
+            .unwrap()
+            .contains("`tests/standins/lib.sh`")
+    );
+    assert!(!dir.join(".truefit/e.json").exists());
+
+    // A partial run: the case that ran agrees, the other is not run here.
+    let dir = bound("partial");
+    let toml = BOUND.replace(
+        "[[standin]]\nname = \"other\"",
+        "[[standin.case]]\nname = \"offline\"\nready = [\"false\"]\nneeds = \"no network\"\n\n[[standin]]\nname = \"other\"",
+    );
+    std::fs::write(dir.join("truefit.toml"), &toml).unwrap();
+    std::fs::create_dir_all(dir.join(".truefit")).unwrap();
+    std::fs::write(
+        dir.join(".truefit/e.differ.json"),
+        "{\"differ\": {\"offline\": [\"stdout\"]}}\n",
+    )
+    .unwrap();
+    let (code, out) = truefit_in(&dir, &["contract", "--real", "e"]);
+    assert_eq!(code, Some(1), "{out:#}");
+    assert_eq!(out["standins"][0]["result"], "not run");
+    assert!(
+        !dir.join(".truefit/e.json").exists(),
+        "not run refreshes no pass"
+    );
+    assert!(
+        dir.join(".truefit/e.differ.json").exists(),
+        "nor clears a difference it did not rerun"
+    );
+
+    // The real side edits the stand-in while the run runs.
+    let dir = bound("race");
+    let edit = dir.join("edit");
+    std::fs::write(
+        &edit,
+        format!(
+            "#!/bin/sh\necho '# edited' >> {}\necho \"$@\"\n",
+            dir.join("tests/standins/fake-echo").display()
+        ),
+    )
+    .unwrap();
+    Command::new("chmod").arg("+x").arg(&edit).status().unwrap();
+    std::fs::write(
+        dir.join("truefit.toml"),
+        BOUND.replace("\"echo\"]\ninputs", "\"./edit\"]\ninputs"),
+    )
+    .unwrap();
+    let (code, out) = truefit_in(&dir, &["contract", "--real", "e"]);
+    assert_eq!(code, Some(1), "{out:#}");
+    assert!(
+        out["standins"][0]["fault"]
+            .as_str()
+            .unwrap()
+            .contains("changed while it ran"),
+        "{out:#}"
+    );
+    assert!(!dir.join(".truefit/e.json").exists());
+}
+
+/// A record an older truefit wrote, a date and a version, is read and
+/// stale until its contract's real run is run again, which rewrites it.
+#[test]
+fn a_record_without_a_digest_is_stale_until_run_again() {
+    let dir = bound("old-record");
+    std::fs::create_dir_all(dir.join(".truefit")).unwrap();
+    let today = String::from_utf8(
+        Command::new("date")
+            .args(["-u", "+%F"])
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join(".truefit/e.json"),
+        format!("{{\"date\": \"{}\", \"version\": null}}\n", today.trim()),
+    )
+    .unwrap();
+    let why = stale_in_check(&dir, "e").unwrap();
+    assert_eq!(why.len(), 1, "{why:?}");
+    assert!(
+        why[0].contains("binds no inputs") && why[0].contains("run it again"),
+        "{why:?}"
+    );
+    let (_, plain) = truefit_in(&dir, &["contract"]);
+    assert_eq!(plain["standins"][0]["real_run"]["date"], today.trim());
+    assert_eq!(truefit_in(&dir, &["contract", "--real", "e"]).0, Some(0));
+    assert_eq!(stale_in_check(&dir, "e"), None);
 }

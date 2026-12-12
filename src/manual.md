@@ -90,6 +90,8 @@ removing the file, or a declaration, hides nothing from it. Its answer:
   - `failing-case`: a declared stand-in that cannot run one of its cases.
   - `standin-without-faults`: a declared stand-in with no `faults` and no
     `no_faults` for it as it is now.
+  - `missing-input`: a declared stand-in whose `inputs` glob names no
+    file here.
   - `unchecked-promise`, `unreached-promise`, `unbacked-promise`,
     `unnamed-promise`: a promise `truefit promise` reports so (a test it
     names the suite does not list, a renamed one among them).
@@ -100,6 +102,12 @@ removing the file, or a declaration, hides nothing from it. Its answer:
   `found`, `registered` (found and named by a `[[standin]]`), those
   `unregistered`, how many `declared`, and those `unchecked` (failing a
   case, or without faults).
+- `real_runs`: each declared stand-in's last passing real run, `fresh` (its
+  names) or `stale` (each `name`, `why` and the `accept` command that runs
+  it again), judged as `truefit next` does but for the installed version,
+  which only running the real program's `version` command tells (`truefit
+  contract`, what a real run is bound to). A stale one fails no gate:
+  `next` gives it as a task, done where its real program runs.
 - `promises`: the `sources` read, how many promises are `registered`,
   `checked` and `failing`, how many `candidates`, and how many of them
   `unmarked` and `unregistered`.
@@ -150,11 +158,19 @@ Each declared stand-in and its real program answer the same cases alike.
   all) against the stand-in and its real program, and compares their answers.
   Never in a gate: the real program may be slow, costly or absent. A case
   whose answers differ fails, and prints both (`standin`, `real`) and which
-  parts `differ`. When every case agrees, the date and the real program's
-  version are written to `.truefit/<name>.json`. When a case differs, its
-  answers are written to `.truefit/<name>.differ.json`, until a real run
-  finds no case differing and removes it. Commit `.truefit/`, so the
-  contract's freshness and its differences are in git and not on one host.
+  parts `differ`. When every case agrees, its record is written to
+  `.truefit/<name>.json`: the `date`, the real program's `version`, the
+  truefit that ran it (`by`), each case's result (`cases`), and the
+  contract's inputs it ran (`inputs`, each file's SHA-256, and their
+  `digest`; below). When a case differs, the same with which parts of
+  each case `differ` is written to `.truefit/<name>.differ.json`, until a
+  real run of every case finds none differing and removes it. Neither
+  keeps what either side printed: the answers are only in the report.
+  Commit `.truefit/`, so the contract's freshness and its differences are
+  in git and not on one host.
+- A real run that fails, or is not run, or runs only some cases, never
+  refreshes the record of the last pass; one whose inputs change while it
+  runs (the digest before and after differ) fails and writes nothing.
 - A real program truefit cannot run here (not found, or its `ready` command
   fails: no login, no account, no device) is `not run`, with what it `needs`.
   It is never a pass: run it where it can run.
@@ -190,6 +206,7 @@ normalise = [{ pattern = '\d{4}-\d\d-\d\d', replace = "<date>" }]
 faults = ["push-rejected", "unreachable"] # the failures it answers, each held by a case
 fault_env = "FAKE_GIT_FAULT"          # tells the stand-in which (default TRUEFIT_FAULT)
 # no_faults = { why = "...", sha256 = "..." } # instead: no call of it can fail usefully
+inputs = ["tests/lib/*.sh"]           # further files its runs read (each glob must name one)
 
 [[standin.case]]
 name = "status-clean"                 # each case: a command line, stdin, environment
@@ -247,6 +264,36 @@ A stand-in's `faults` are the failures it can answer. Each is a name its
 the stand-in side of a case with `fault` runs with it set, the real side
 without, so the case passes only when the stand-in's failure answers as the
 real program's does. Each declared fault needs at least one such case.
+
+### What a real run is bound to
+
+A real run's record holds only for the inputs it ran, its `inputs`:
+
+- its `[[standin]]` as truefit reads it (`run`, `real`, `ready`, `version`,
+  `compare`, `normalise`, `faults`, `fault_env`, `inputs` and every case's
+  `args`, `stdin`, `env`, `dir`, `files`, `fault` and `ready`), under the
+  key `truefit.toml [[standin]]`; not `name`, `needs` or `no_faults`, which
+  only describe it, and not comments, order or any other `[[standin]]`;
+- the stand-in's file, and each file under the repo a word of its command
+  lines names by a relative path (a wrapper, a script `ready` runs);
+- every file under each case's `dir`;
+- each file `inputs` names: what its runs read that no command line names
+  (a module the stand-in or its wrapper loads). A glob that names no file
+  here is a `missing-input` in `truefit check`, and no real run runs.
+
+A record is stale, until its contract's real run passes again, when:
+
+- any of those inputs changed since (its digest differs): at once, without
+  waiting for `fresh_days`. The reason names each input that changed. A
+  change elsewhere in the repo, another contract's among it, leaves it be;
+- it binds no inputs: an older truefit wrote it, a `date` and a `version`
+  only. It is still read and shown, and is stale until run again;
+- it is older than `fresh_days`, or (`truefit next`, which runs the
+  `version` command) another version is installed here now.
+
+`truefit check` reports this as `real_runs` and fails on none of it; `truefit
+next` gives each stale one as a `stale-contract` task. One judgment
+(`src/evidence.rs`) answers both.
 
 ### What a contract covers
 
@@ -748,8 +795,10 @@ running TLC. It writes nothing in the repo.
   as `truefit check` says, that no `[[standin]]`'s `run` names. Without
   `standins`, only the default places are looked in, and `notes` says so.
 - `stale-contract`: a declared stand-in whose last passing real run
-  (`.truefit/<name>.json`) is missing, older than `fresh_days`, or against
-  another version than its `version` command answers here now, and whose
+  (`.truefit/<name>.json`) is missing, binds no inputs or other inputs than
+  the contract has now, is older than `fresh_days`, or is against another
+  version than its `version` command answers here now (`truefit contract`,
+  what a real run is bound to), and whose
   real run `next` could not run here. For each stale contract `next` runs
   the real run itself, as `truefit contract --real <name>` does but writing
   no record, killed with its children past `[contract] real_limit` seconds:
@@ -764,7 +813,8 @@ running TLC. It writes nothing in the repo.
   the system's code at each call to the real program, and declare each fault
   it handles after a step took effect, with its case and the system's test.
 - `differing-case`: the last real run found cases whose answers differ
-  (`next`'s own, else `.truefit/<name>.differ.json`, with both answers):
+  (`next`'s own, with both sides' `answers`; else `.truefit/<name>.differ.json`,
+  which parts differ, the answers left to a run of the accept command):
   make the stand-in answer as the real program does.
 - `nondeterministic-sim`: kept seeds whose two runs differed, each with the
   first line they differ at: make the simulation choose all from the seed.
@@ -858,6 +908,9 @@ Its decisions, in `docs/adr/`, the newest last:
 - `0004-truefit-check-is-the-gates-one-step-and-finds-stand-ins-by-default.md`:
   `truefit check`, its default stand-in places, and its cost against the
   gate it replaces.
+- `0005-a-real-run-is-bound-to-its-contracts-inputs.md`:
+  what a real run's record binds, when it is stale, and how `check` and
+  `next` report it.
 
 Its release, `packaging/release.sh`, which with no command prints its usage
 and exits 2. It signs nothing and takes no secret: the tap

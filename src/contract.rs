@@ -3,6 +3,7 @@
 
 use crate::config::{CONFIG, Config, load};
 use crate::date;
+use crate::evidence::{self, Inputs};
 use crate::fault;
 use crate::host::{TimedOut, bounded, find, quiet, read, scratch, startable, write};
 use serde::{Deserialize, Serialize};
@@ -74,6 +75,10 @@ pub struct Standin {
     fault_env: String,
     /// Why it answers no fault, kept while the stand-in is the one hashed.
     pub no_faults: Option<NoFaults>,
+    /// Globs of further files its runs read (a module its wrapper loads):
+    /// inputs of its real run beside the files it names.
+    #[serde(default)]
+    inputs: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -182,7 +187,7 @@ pub fn run(root: &Path, real: Option<Option<&str>>) -> Result<(Value, bool), Vec
     let passed = next.is_empty();
     if passed {
         next.push(if real.is_some() {
-            "commit .truefit/: the real run's date and version".into()
+            "commit .truefit/: the real run's record, its date, version and inputs".into()
         } else {
             "nothing; `truefit contract --real` where the real programs run".into()
         });
@@ -311,13 +316,7 @@ fn real_run(
     deadline: Option<(Instant, u64)>,
 ) -> Result<Run, Value> {
     let limit = settings.fact_limit;
-    let needs = if s.needs.is_empty() {
-        format!("`{}` on PATH", s.real[0])
-    } else {
-        s.needs.clone()
-    };
-    let not_run =
-        |why: String| json!({"name": s.name, "result": "not run", "why": why, "needs": needs});
+    let not_run = |why| not_run(s, why);
     if find(root, &s.real[0]).is_none() {
         return Err(not_run(format!("`{}` is not found here", s.real[0])));
     }
@@ -390,6 +389,23 @@ fn real_run(
     })
 }
 
+/// The report of `s`'s real run not run, for `why`, with what it `needs`.
+fn not_run(s: &Standin, why: String) -> Value {
+    let needs = if s.needs.is_empty() {
+        format!("`{}` on PATH", s.real[0])
+    } else {
+        s.needs.clone()
+    };
+    json!({"name": s.name, "result": "not run", "why": why, "needs": needs})
+}
+
+/// Adds `more`'s fields to the object `to`.
+fn merge(to: &mut Value, more: Value) {
+    if let (Some(to), Value::Object(more)) = (to.as_object_mut(), more) {
+        to.extend(more);
+    }
+}
+
 /// A real run that ran: its report (`result` pass, fail or not run, and its
 /// cases), the cases that differ, and why each case not run or failing to run.
 struct Run {
@@ -399,20 +415,43 @@ struct Run {
 }
 
 fn check_real(root: &Path, s: &Standin, settings: &Settings) -> Value {
+    let before = match s.inputs(root, settings) {
+        Ok(inputs) => inputs,
+        Err(why) => return not_run(s, why),
+    };
     let Run {
         mut report,
         differing,
-        ..
+        blocked,
     } = match real_run(root, s, settings, None) {
         Ok(run) => run,
         Err(not_run) => return not_run,
     };
+    // An input changed while it ran: what it ran is neither the old inputs nor the new.
+    if s.inputs(root, settings).map(|i| i.digest).as_ref() != Ok(&before.digest) {
+        report["result"] = "fail".into();
+        report["fault"] =
+            "its inputs changed while it ran, so it records nothing: run it again".into();
+        return report;
+    }
     let ok = report["result"] == "pass";
     let installed = version(root, s, settings.fact_limit);
-    let record = json!({"date": crate::date::today(), "version": installed.as_ref().ok()});
-    // The last real run's differing cases, kept until a real run finds none.
+    let mut record = json!({"date": crate::date::today(), "version": installed.as_ref().ok(),
+        "by": format!("truefit {}", env!("TRUEFIT_VERSION"))});
+    merge(&mut record, before.record());
+    let results = (report["cases"].as_array().into_iter().flatten()).map(|c| {
+        (
+            c["case"].as_str().unwrap_or("").to_string(),
+            c["result"].clone(),
+        )
+    });
+    record["cases"] = Value::Object(results.collect());
+    // The last real run's differing cases, kept until a real run of every
+    // case finds none: which parts differ, never what either side printed.
     let differ = differ_file(&s.name);
-    let mut written = if differing.is_empty() {
+    let mut written = if differing.is_empty() && !blocked.is_empty() {
+        Ok(())
+    } else if differing.is_empty() {
         let path = root.join(&differ);
         if path.exists() {
             std::fs::remove_file(path)
@@ -421,7 +460,13 @@ fn check_real(root: &Path, s: &Standin, settings: &Settings) -> Value {
         }
     } else {
         let mut cases = record.clone();
-        cases["cases"] = differing.into();
+        let parts = differing.iter().map(|c| {
+            (
+                c["case"].as_str().unwrap_or("").to_string(),
+                c["differ"].clone(),
+            )
+        });
+        cases["differ"] = Value::Object(parts.collect());
         write(root, &differ, &cases)
     }
     .map_err(|e| format!("cannot write {differ}: {e}"));
@@ -445,6 +490,54 @@ fn check_real(root: &Path, s: &Standin, settings: &Settings) -> Value {
 }
 
 impl Standin {
+    /// What its real run reads, bound by digest: its declaration but what
+    /// only describes it (`name`, `needs`, `no_faults`), the stand-in's file,
+    /// each relative path its command lines name, its cases' `dir`s whole and
+    /// what `inputs` names. Err: an `inputs` glob names no file here.
+    pub fn inputs(&self, root: &Path, settings: &Settings) -> Result<Inputs, String> {
+        let cases: Vec<Value> = (self.case.iter())
+            .map(|c| json!({"name": c.name, "args": c.args, "stdin": c.stdin, "env": c.env, "dir": c.dir, "files": c.files, "fault": c.fault, "ready": c.ready}))
+            .collect();
+        let normalise: Vec<Value> = (self.normalise.iter())
+            .map(|n| json!([n.pattern, n.replace]))
+            .collect();
+        let declared = json!({"run": self.run, "real": self.real, "ready": self.ready,
+            "version": self.version, "compare": self.compare, "normalise": normalise,
+            "faults": self.faults, "fault_env": self.fault_env, "inputs": self.inputs, "cases": cases});
+        let (program, _) = self.programs(root, &settings.globs());
+        let readies = self.case.iter().flat_map(|c| &c.ready);
+        let words = (self.run.iter().chain(&self.real).chain(&self.ready))
+            .chain(&self.version)
+            .chain(readies)
+            .chain([&program]);
+        let mut paths: Vec<String> = words
+            .filter(|w| w.contains('/') && !w.starts_with('/') && root.join(w).is_file())
+            .map(|w| w.trim_start_matches("./").to_string())
+            .collect();
+        for dir in self.case.iter().filter_map(|c| c.dir.as_ref()) {
+            paths.extend(crate::glob::expand(root, &format!("{dir}/**")));
+        }
+        for glob in &self.inputs {
+            let found = crate::glob::expand(root, glob);
+            if found.is_empty() {
+                return Err(format!("its input `{glob}` (`inputs`) names no file here"));
+            }
+            paths.extend(found);
+        }
+        paths.sort();
+        paths.dedup();
+        Ok(Inputs::bind(root, &declared, &paths))
+    }
+
+    /// Why its last passing real run no longer holds here (`evidence::stale`);
+    /// `installed` is its version command's answer, when it was run.
+    pub fn stale(&self, root: &Path, settings: &Settings, installed: Option<&str>) -> Vec<String> {
+        let today = date::days(&date::today()).unwrap_or(0);
+        let record = read(root, &record_file(&self.name));
+        let now = self.inputs(root, settings);
+        evidence::stale(&record, &now, installed, today, settings.fresh_days)
+    }
+
     /// Its `normalise` rules, compiled (`faults` refuses one that is no regex).
     fn rules(&self) -> Vec<(regex_lite::Regex, &str)> {
         (self.normalise.iter())
@@ -618,7 +711,6 @@ pub fn tasks(root: &Path, config: &Config) -> (Vec<Value>, Vec<String>) {
     let mut tasks: Vec<Value> = (survey(root, config).unregistered.iter())
         .map(|(path, glob)| no_contract(path, glob))
         .collect();
-    let today = date::days(&date::today()).unwrap_or(0);
     for s in &config.standin {
         let (program, real) = s.programs(root, globs);
         let installed = version(root, s, config.contract.fact_limit).unwrap_or_else(|e| {
@@ -630,7 +722,7 @@ pub fn tasks(root: &Path, config: &Config) -> (Vec<Value>, Vec<String>) {
         });
         let fresh_days = config.contract.fresh_days;
         let record = read(root, &record_file(&s.name));
-        let mut why = stale(&record, installed.as_deref(), today, fresh_days);
+        let mut why = s.stale(root, &config.contract, installed.as_deref());
         // The last real run's differing cases, unless a real run here is newer.
         let mut differ = read(root, &differ_file(&s.name));
         if !why.is_empty() {
@@ -652,7 +744,13 @@ pub fn tasks(root: &Path, config: &Config) -> (Vec<Value>, Vec<String>) {
                 }
                 Ok(run) if !run.differing.is_empty() => {
                     why.clear();
-                    differ = json!({"date": date::today(), "version": installed, "cases": run.differing});
+                    let parts = (run.differing.iter()).map(|c| {
+                        (
+                            c["case"].as_str().unwrap_or("").to_string(),
+                            c["differ"].clone(),
+                        )
+                    });
+                    differ = json!({"date": date::today(), "version": installed, "differ": Value::Object(parts.collect()), "answers": run.differing});
                 }
                 Ok(run) => why.push(format!(
                     "its real run here could not run every case: {}",
@@ -687,32 +785,6 @@ fn no_contract(path: &str, glob: &str) -> Value {
         "steps": format!("Read the system's code where it runs the real program `{path}` stands in for (not the stand-in), and declare a [[standin]] in {cfg} with run = [\"{path}\"] and that program as `real`: a case for each command line the system runs and each answer it tells apart (`truefit --help`, what a contract covers). Run `truefit contract` until every case runs, then the accept command where the real program runs; when its cases differ, make the stand-in answer as the real program does. Commit {cfg} and .truefit/.", cfg = CONFIG),
         "accept": format!("truefit contract --real {name}"),
     })
-}
-
-/// Why a contract is stale, if it is: its last passing real run (`record`) is
-/// missing, older than `fresh_days`, or against another version than the one
-/// installed.
-fn stale(record: &Value, installed: Option<&str>, today: u64, fresh_days: u64) -> Vec<String> {
-    let mut why = Vec::new();
-    if record.is_null() {
-        why.push("no real run of it has passed".to_string());
-    }
-    if let Some(passed) = record["date"].as_str() {
-        let age = today.saturating_sub(date::days(passed).unwrap_or(0));
-        if age > fresh_days {
-            why.push(format!(
-                "its last real run passed {age} days ago, on {passed}: over fresh_days ({fresh_days})"
-            ));
-        }
-    }
-    if let (Some(then), Some(now)) = (record["version"].as_str(), installed)
-        && then != now
-    {
-        why.push(format!(
-            "it passed against version {then}; {now} is installed"
-        ));
-    }
-    why
 }
 
 /// The `stale-contract` task of `s`, stale for `why`.
@@ -756,18 +828,18 @@ fn standin_without_faults(
 
 fn differing(s: &Standin, (program, real): (&str, &str), run: Value) -> Value {
     let file = differ_file(&s.name);
-    let cases: Vec<&str> = run["cases"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|c| c["case"].as_str())
+    // By `differ`, or an older truefit's `cases`, each with its answers.
+    let old = (run["cases"].as_array().into_iter().flatten()).filter_map(|c| c["case"].as_str());
+    let cases: Vec<&str> = (run["differ"].as_object().into_iter().flatten())
+        .map(|(c, _)| c.as_str())
+        .chain(old)
         .collect();
     json!({
         "kind": "differing-case",
         "summary": format!("stand-in {} answers unlike `{}` in {}", s.name, real, cases.join(", ")),
         "files": [program, file],
         "evidence": {"standin": s.name, "real_run": run},
-        "steps": format!("For each case in the evidence, read which parts `differ` and both answers (`standin`, `real`). Fix the stand-in `{}` so it answers as `{}` does: the real program is right. Do not change the case, and add a normalise rule only for what differs from run to run (dates, paths, ids), never for what the system reads. Run the accept command; when every case agrees it removes {file}: commit .truefit/. A difference from `{}` that no case shows (one you read in its code, its docs or a run) is written as a case, so the real run records it as differing until the stand-in or the system changes; never only in a comment.", program, real, real),
+        "steps": format!("For each case in the evidence, read which parts `differ` and both answers (`standin`, `real`, in `answers` when next ran it here; the committed record keeps none of what either side printed, so run the accept command to see them). Fix the stand-in `{}` so it answers as `{}` does: the real program is right. Do not change the case, and add a normalise rule only for what differs from run to run (dates, paths, ids), never for what the system reads. Run the accept command; when every case agrees it removes {file}: commit .truefit/. A difference from `{}` that no case shows (one you read in its code, its docs or a run) is written as a case, so the real run records it as differing until the stand-in or the system changes; never only in a comment.", program, real, real),
         "accept": format!("truefit contract --real {}", s.name),
     })
 }

@@ -6,6 +6,7 @@ mod config;
 mod contract;
 mod counterexample;
 mod date;
+mod evidence;
 mod glob;
 mod history;
 mod host;

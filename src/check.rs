@@ -51,9 +51,23 @@ pub fn run(root: &Path) -> Result<(Value, bool), Vec<Value>> {
     }
     let globs = &config.contract.globs();
     let mut unchecked = Vec::new();
+    let (mut fresh, mut stale) = (Vec::new(), Vec::new());
     for s in &config.standin {
         let report = contract::check_standin(root, s, &config.contract);
         let (program, _) = s.programs(root, globs);
+        if let Err(why) = s.inputs(root, &config.contract) {
+            failing.push(item(
+                "missing-input",
+                format!("stand-in `{}`: {why}", s.name),
+                [CONFIG],
+                "correct its `inputs` to the files its runs read, or add the file it names",
+            ));
+        }
+        // The judgment `next` makes, but for the installed version: that is read by running it.
+        match s.stale(root, &config.contract, None) {
+            why if why.is_empty() => fresh.push(s.name.clone()),
+            why => stale.push(json!({"name": s.name, "why": why, "accept": format!("truefit contract --real {}", s.name)})),
+        }
         if report["result"] != "pass" {
             let cases: Vec<&Value> = (report["cases"].as_array().into_iter().flatten())
                 .filter(|c| c["result"] != "ran")
@@ -150,6 +164,14 @@ pub fn run(root: &Path) -> Result<(Value, bool), Vec<Value>> {
     } else {
         "nothing: every stand-in found has a contract whose cases run and that answers its faults, and every promise is checked or kept; `truefit next` for what a real run or a model owes".into()
     };
+    let next = if stale.is_empty() {
+        next
+    } else {
+        format!(
+            "{next}; and {} real runs are stale (`real_runs.stale`): run each one's `accept` where its real program runs, and commit .truefit/",
+            stale.len()
+        )
+    };
     let report = json!({
         "by": format!("truefit {}", env!("TRUEFIT_VERSION")),
         "standins": {
@@ -159,6 +181,11 @@ pub fn run(root: &Path) -> Result<(Value, bool), Vec<Value>> {
             "unregistered": unregistered.iter().map(|(p, _)| p).collect::<Vec<_>>(),
             "declared": config.standin.len(),
             "unchecked": unchecked,
+        },
+        "real_runs": {
+            "fresh": fresh,
+            "stale": stale,
+            "note": "a stale real run fails no gate (none runs here): `truefit next` gives each as a stale-contract task, done where its real program runs",
         },
         "promises": {
             "sources": config.promises.sources(),
