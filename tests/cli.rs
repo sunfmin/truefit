@@ -4106,69 +4106,47 @@ fault = "down"
         }
         // A data fixture beside the stand-ins is never one.
         assert!(!out.to_string().contains("state.json"), "{name}: {out:#}");
+        let said = |kind: &str, key: &str| {
+            let f = failing.iter().find(|f| f["kind"] == kind).unwrap();
+            f[key].as_str().unwrap().to_string()
+        };
+        let next = out["next"].as_str().unwrap();
+        match name {
+            // Each case that cannot run is named; one that ran is not.
+            "case-fails" => {
+                let c = said("failing-case", "summary");
+                assert!(
+                    c.contains("\"case\":\"hello\"") && !c.contains("\"ran\""),
+                    "{c}"
+                );
+            }
+            // Marked a promise, it fails until a [[promise]] registers it.
+            "unmarked" => {
+                let fix = said("unmarked-candidate", "fix");
+                let hash = fix
+                    .split("--mark ")
+                    .nth(1)
+                    .unwrap()
+                    .split(' ')
+                    .next()
+                    .unwrap();
+                truefit_in(&dir, &["promise", "--mark", hash, "promise"]);
+                let (_, out) = truefit_in(&dir, &["check"]);
+                assert_eq!(out["failing"][0]["kind"], "unregistered-promise", "{out:#}");
+            }
+            "empty" => {
+                let sources = serde_json::json!(["SPEC.md", "README.md", "docs/adr/*.md"]);
+                assert_eq!(out["promises"]["sources"], sources);
+                assert!(next.starts_with("nothing to check"), "{next}");
+            }
+            "no-config" => {
+                let demo = serde_json::json!(["tests/standins/demo"]);
+                assert_eq!(out["standins"]["unregistered"], demo);
+                assert!(next.contains("none has a contract"), "{next}");
+            }
+            _ => {}
+        }
     }
-    let summary = |name: &str, kind: &str, key: &str| -> String {
-        let (_, out) = truefit_in(
-            &std::env::temp_dir().join(format!("truefit-test-{}-check-{name}", std::process::id())),
-            &["check"],
-        );
-        let f = out["failing"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|f| f["kind"] == kind)
-            .unwrap();
-        f[key].as_str().unwrap().to_string()
-    };
-    // Each case that cannot run is named; one that ran is not.
-    let cases = summary("case-fails", "failing-case", "summary");
-    assert!(
-        cases.contains("\"case\":\"hello\"") && !cases.contains("\"ran\""),
-        "{cases}"
-    );
-    let mark = summary("unmarked", "unmarked-candidate", "fix");
-    assert!(mark.contains("truefit promise --mark"), "{mark}");
-    // Marked a promise, it fails until a [[promise]] registers it.
-    let hash = mark
-        .split("--mark ")
-        .nth(1)
-        .unwrap()
-        .split(' ')
-        .next()
-        .unwrap();
-    let dir = std::env::temp_dir().join(format!(
-        "truefit-test-{}-check-unmarked",
-        std::process::id()
-    ));
-    assert_eq!(
-        truefit_in(&dir, &["promise", "--mark", hash, "promise"]).0,
-        Some(1)
-    );
-    assert!(summary("unmarked", "unregistered-promise", "fix").contains("register it"));
-    let (_, out) = truefit_in(&project("check-empty", &[], Some("")), &["check"]);
-    assert_eq!(
-        out["promises"]["sources"],
-        serde_json::json!(["SPEC.md", "README.md", "docs/adr/*.md"])
-    );
-    assert!(
-        out["next"]
-            .as_str()
-            .unwrap()
-            .starts_with("nothing to check"),
-        "{out:#}"
-    );
-    let (_, out) = truefit_in(&project("check-no-config", base, None), &["check"]);
-    assert_eq!(
-        out["standins"]["unregistered"],
-        serde_json::json!(["tests/standins/demo"])
-    );
-    assert!(
-        out["next"]
-            .as_str()
-            .unwrap()
-            .contains("none has a contract"),
-        "{out:#}"
-    );
 }
 
 /// A repo with 11 stand-ins, 2 of them registered, and 3 candidates

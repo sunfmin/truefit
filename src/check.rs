@@ -10,9 +10,6 @@ use crate::promise::{self, Judged};
 use serde_json::{Value, json};
 use std::path::Path;
 
-/// What fails a promise in a gate: every status but `checked` and `kept`.
-const FAILING: [&str; 4] = ["unchecked", "unreached", "unbacked", "unnamed"];
-
 /// The report of `root`'s ties, and whether nothing in it fails; `Err` is the
 /// faults of truefit.toml, or a suite's listing that cannot be had.
 pub fn run(root: &Path) -> Result<(Value, bool), Vec<Value>> {
@@ -83,10 +80,11 @@ pub fn run(root: &Path) -> Result<(Value, bool), Vec<Value>> {
         unmarked,
         unregistered: marked,
     } = &judged;
-    for p in promises
-        .iter()
-        .filter(|p| FAILING.iter().any(|s| p["status"] == *s))
-    {
+    // Every status but `checked` and `kept` fails a promise in a gate.
+    let promise_failing: Vec<&Value> = (promises.iter())
+        .filter(|p| p["status"] != "checked" && p["status"] != "kept")
+        .collect();
+    for p in &promise_failing {
         let name = p["name"].as_str().unwrap_or("");
         let source = p["source"].as_str().unwrap_or("");
         failing.push(item(
@@ -132,7 +130,8 @@ pub fn run(root: &Path) -> Result<(Value, bool), Vec<Value>> {
     }
     let registered = standins.len() - unregistered.len();
     let checked = promises.iter().filter(|p| p["status"] == "checked").count();
-    let next = if !failing.is_empty() {
+    let passed = failing.is_empty();
+    let next = if !passed {
         let none = if registered == 0 && !standins.is_empty() {
             format!(
                 "{} stand-ins found and none has a contract; ",
@@ -165,7 +164,7 @@ pub fn run(root: &Path) -> Result<(Value, bool), Vec<Value>> {
             "sources": config.promises.sources(),
             "registered": promises.len(),
             "checked": checked,
-            "failing": promises.len() - checked - promises.iter().filter(|p| p["status"] == "kept").count(),
+            "failing": promise_failing.len(),
             "candidates": found.len(),
             "unmarked": unmarked.len(),
             "unregistered": marked.len(),
@@ -173,7 +172,6 @@ pub fn run(root: &Path) -> Result<(Value, bool), Vec<Value>> {
         "failing": failing,
         "next": next,
     });
-    let passed = report["failing"].as_array().is_some_and(Vec::is_empty);
     Ok((report, passed))
 }
 

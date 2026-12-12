@@ -8,7 +8,7 @@ use crate::host::{TimedOut, bounded, find, quiet, read, scratch, startable, writ
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -543,42 +543,36 @@ pub struct Survey {
 /// them a `[[standin]]` names in its `run`, wrapper and all.
 pub fn survey(root: &Path, config: &Config) -> Survey {
     let looked = config.contract.globs();
-    let canon = |w: &str| find(root, w)?.canonicalize().ok();
-    let named: Vec<PathBuf> = (config.standin.iter())
-        .flat_map(|s| {
-            let words = s.run.iter().filter(|w| w.contains('/')).cloned();
-            words.chain([s.programs(root, &looked).0])
-        })
-        .filter_map(|w| canon(&w))
-        .collect();
-    let mut found: Vec<(String, String)> = Vec::new();
+    let declared = config.contract.standins.as_deref().unwrap_or_default();
+    let canon = |w: &str| root.join(w).canonicalize().ok();
+    let bare = |p: &str| p.trim_start_matches("./").to_string();
+    let (mut named, mut outside) = (Vec::new(), Vec::new());
+    for s in &config.standin {
+        let program = bare(&s.programs(root, &looked).0);
+        if !looked
+            .iter()
+            .any(|g| crate::glob::covers(&bare(g), &program))
+        {
+            outside.push((s.name.clone(), program.clone()));
+        }
+        let words = s.run.iter().filter(|w| w.contains('/'));
+        named.extend(words.chain([&program]).filter_map(|w| canon(w)));
+    }
+    let (mut found, mut unregistered, mut empty) = (Vec::new(), Vec::new(), Vec::new());
     for glob in &looked {
-        for path in crate::glob::expand(root, glob) {
+        let paths = crate::glob::expand(root, glob);
+        if paths.is_empty() && declared.contains(glob) {
+            empty.push(glob.clone());
+        }
+        for path in paths {
             if program(&root.join(&path)) && !found.iter().any(|(p, _)| *p == path) {
+                if !canon(&path).is_some_and(|c| named.contains(&c)) {
+                    unregistered.push((path.clone(), glob.clone()));
+                }
                 found.push((path, glob.clone()));
             }
         }
     }
-    let unregistered = (found.iter())
-        .filter(|(p, _)| {
-            !root
-                .join(p)
-                .canonicalize()
-                .ok()
-                .is_some_and(|c| named.contains(&c))
-        })
-        .cloned()
-        .collect();
-    let declared = config.contract.standins.as_deref().unwrap_or_default();
-    let empty = (declared.iter())
-        .filter(|g| crate::glob::expand(root, g).is_empty())
-        .cloned()
-        .collect();
-    let bare = |p: &str| p.trim_start_matches("./").to_string();
-    let outside = (config.standin.iter())
-        .map(|s| (s.name.clone(), bare(&s.programs(root, &looked).0)))
-        .filter(|(_, p)| !looked.iter().any(|g| crate::glob::covers(&bare(g), p)))
-        .collect();
     Survey {
         looked,
         found,
