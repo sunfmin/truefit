@@ -1,0 +1,10 @@
+{
+  "tree": "66673604fbf8ee30868e0d25f9f5180eb9a8cfda+d1fba762150c532c",
+  "lines": 281,
+  "serves": "truefit check: the gate step that blocks stand-ins without contracts and promises without checks",
+  "considered": "reusing contract::run and promise::run whole (they print and stop at the first answer), next::run (runs real programs), and copying their loops; instead check calls check_standin, without_faults, promise::judge and one shared contract::survey that next also uses",
+  "reviewer": "codex:01a269f0-4ef1-7b23-bb49-554982c3ae34:default",
+  "author": "claude-code:ca1c9177-3cbe-574b-830f-ea10a6f27ac2:opus",
+  "cut": "In src/contract.rs, collect empty declared paths during the discovery loop and resolve each declaration’s program once for both registration and coverage; in src/check.rs, use `checked` and `kept` as the passing statuses, count the promise failures already emitted, and compute the exit result from `failing.is_empty()` before serialization; in tests/cli.rs, assert the case details, mark instructions and empty summaries in the table loop, reusing its output and project path for the marking follow-up.",
+  "answer": "made each cut: survey collects empty paths in its one loop and resolves each stand-in once; check keeps checked/kept as passing, counts the failing promises it emits, and computes passed from failing.is_empty(); the test asserts details inside the table loop on its own output and dir"
+}
