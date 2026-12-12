@@ -21,7 +21,7 @@ pub fn expand(root: &Path, glob: &str) -> Vec<String> {
                         .filter(|n| !n.starts_with('.') || part.starts_with('.'))
                         .collect()
                 } else {
-                    vec![part.to_string()]
+                    vec![spelled(&root.join(at), part)]
                 };
                 names.into_iter().map(|n| join(at, &n)).collect()
             })
@@ -58,6 +58,20 @@ fn below(root: &Path, at: &str) -> Vec<String> {
         }
     }
     dirs
+}
+
+/// `part` as the disk names it in `dir`: on a case-insensitive disk
+/// `tests` reaches `Tests`, and is named as it is there (as git tracks it).
+fn spelled(dir: &Path, part: &str) -> String {
+    let names = entries(dir);
+    if names.iter().any(|n| n == part) || !dir.join(part).exists() {
+        return part.to_string();
+    }
+    let mut alike = names.into_iter().filter(|n| n.eq_ignore_ascii_case(part));
+    match (alike.next(), alike.next()) {
+        (Some(n), None) => n,
+        _ => part.to_string(),
+    }
 }
 
 fn join(at: &str, name: &str) -> String {

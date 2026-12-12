@@ -4959,3 +4959,31 @@ fault = "down"
         assert!(!kinds.iter().any(|k| *k == kind), "{kind}: {out:#}");
     }
 }
+
+/// A stand-in under Swift's `Tests/` is found there on any disk and is one
+/// stand-in whichever case `run` names it by, as the disk compares paths.
+#[test]
+fn a_stand_in_under_swift_tests_is_found_and_covered_whichever_case_names_it() {
+    let files = [
+        ("Tests/standins/demo", STANDIN, true),
+        ("README.md", "It never loses a job.\n", false),
+    ];
+    let dir = project("swift-tests", &files, None);
+    // On a case-insensitive disk (a Mac's) `tests/` reaches `Tests/` too.
+    let mut runs = vec!["Tests/standins/demo"];
+    if dir.join("tests/standins/demo").is_file() {
+        runs.push("tests/standins/demo");
+    }
+    for run in runs {
+        let toml = CHECKED.replace("tests/standins/demo\"]", &format!("{run}\"]"));
+        std::fs::write(dir.join("truefit.toml"), toml).unwrap();
+        let (code, out) = truefit_in(&dir, &["check"]);
+        assert_eq!(code, Some(0), "{run}: {out:#}");
+        let s = &out["standins"];
+        assert_eq!(
+            (&s["found"], &s["registered"]),
+            (&serde_json::json!(1), &serde_json::json!(1)),
+            "{run}: {out:#}"
+        );
+    }
+}
