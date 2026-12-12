@@ -3988,10 +3988,15 @@ fault = "down"
         ),
         (
             "unregistered",
-            with(&[("tests/standins/other", STANDIN, true)]),
+            // A program by its mode, its `#!` line, or its extension alone.
+            with(&[
+                ("tests/standins/other", STANDIN, true),
+                ("tests/standins/sh-only", "#!/bin/sh\n", false),
+                ("tests/standins/run.py", "print(1)\n", false),
+            ]),
             Some(CHECKED.into()),
             1,
-            &["no-contract"],
+            &["no-contract", "no-contract", "no-contract"],
         ),
         (
             "wrapper",
@@ -4101,7 +4106,31 @@ fault = "down"
         // A data fixture beside the stand-ins is never one.
         assert!(!out.to_string().contains("state.json"), "{name}: {out:#}");
     }
+    let summary = |name: &str, kind: &str, key: &str| -> String {
+        let (_, out) = truefit_in(
+            &std::env::temp_dir().join(format!("truefit-test-{}-check-{name}", std::process::id())),
+            &["check"],
+        );
+        let f = out["failing"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["kind"] == kind)
+            .unwrap();
+        f[key].as_str().unwrap().to_string()
+    };
+    // Each case that cannot run is named; one that ran is not.
+    let cases = summary("case-fails", "failing-case", "summary");
+    assert!(
+        cases.contains("\"case\":\"hello\"") && !cases.contains("\"ran\""),
+        "{cases}"
+    );
+    assert!(summary("unmarked", "unmarked-candidate", "fix").contains("truefit promise --mark"));
     let (_, out) = truefit_in(&project("check-empty", &[], Some("")), &["check"]);
+    assert_eq!(
+        out["promises"]["sources"],
+        serde_json::json!(["SPEC.md", "README.md", "docs/adr/*.md"])
+    );
     assert!(
         out["next"]
             .as_str()
@@ -4159,6 +4188,13 @@ fn check_blocks_eleven_stand_ins_with_two_registered_and_next_still_gives_the_ta
     );
     assert_eq!(s["unregistered"].as_array().unwrap().len(), 9);
     assert_eq!(out["promises"]["unmarked"], 3);
+    assert!(
+        !out["next"]
+            .as_str()
+            .unwrap()
+            .contains("none has a contract"),
+        "{out:#}"
+    );
     assert_eq!(out["failing"].as_array().unwrap().len(), 12);
     let (code, out) = truefit_in(&dir, &["next", "--all"]);
     assert_eq!(code, Some(0), "{out:#}");
