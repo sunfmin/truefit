@@ -4848,6 +4848,8 @@ fn a_target_without_via_is_this_host_or_not_run_and_a_run_there_reports_as_one_h
     std::fs::write(dir.join("truefit.toml"), toml).unwrap();
     let (code, out) = on(&here, &["contract", "--real", "--all", "--there"]);
     assert_eq!(code, Some(2), "an option is no name: {out:#}");
+    let fault = out["error"][0]["fault"].as_str().unwrap();
+    assert!(fault.contains("is not a contract command"), "{out:#}");
     let (code, out) = on(
         &format!("[target.mini]\nhost = \"elsewhere\"\n{repo}"),
         &real_e,
