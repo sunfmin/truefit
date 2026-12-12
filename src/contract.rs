@@ -718,9 +718,12 @@ impl Standin {
     /// word of `real` is the real program, as `programs` says.
     fn places(&self, root: &Path, standins: &[String]) -> (usize, String, usize) {
         let canon = |w: &str| find(root, w)?.canonicalize().ok();
+        // A file reached through two paths (a declared one and a default) is one.
+        let mut seen = std::collections::HashSet::new();
         let under: Vec<String> = standins
             .iter()
             .flat_map(|g| crate::glob::expand(root, g))
+            .filter(|u| seen.insert(canon(u).unwrap_or_else(|| u.into())))
             .collect();
         let named = |w: &str| {
             if let Some(c) = canon(w).filter(|_| w.contains('/')) {
