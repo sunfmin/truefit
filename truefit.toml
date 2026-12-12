@@ -70,3 +70,15 @@ name = "lost-run-dispatched-again"
 says = "**A run GitHub never gave a runner is dispatched again**, on the same tag, within that limit: no step of it ran."
 source = "docs/adr/0003-releases-are-signed-and-notarized-by-the-taps-workflow.md:42"
 check = ["test release-test.sh"] # two lost runs, then a green one: three dispatches, one tag push
+
+[[promise]]
+name = "no-pass-from-a-partial-run"
+says = "A run that fails, is not run, or runs only some cases leaves the last pass's record as it was."
+source = "docs/adr/0005-a-real-run-is-bound-to-its-contracts-inputs.md:14"
+check = ["test a_rerun_records_the_same_and_a_differing_one_keeps_no_output, a_missing_input_a_case_not_run_and_an_input_changed_mid_run_record_nothing"]
+
+[[promise]]
+name = "records-keep-no-output"
+says = "Records keep which parts differ, never what either side printed."
+source = "docs/adr/0005-a-real-run-is-bound-to-its-contracts-inputs.md:15"
+check = ["test a_rerun_records_the_same_and_a_differing_one_keeps_no_output"]
