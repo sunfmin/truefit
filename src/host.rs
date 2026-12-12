@@ -6,7 +6,7 @@ use serde_json::Value;
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus, Output, Stdio};
+use std::process::{Command, Output, Stdio};
 use std::time::Duration;
 
 /// Writes `value` to `root/file`, or the fault that it cannot.
@@ -133,21 +133,18 @@ pub fn digest(bytes: &[u8]) -> String {
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// The exit status and stdout of `argv`, run in `root` to read a fact, or
-/// None: it cannot run. Past `limit` seconds it is killed with every process
-/// it started, and Err names it: a hung tool never hangs truefit.
-pub fn quiet(
-    root: &Path,
-    argv: &[String],
-    limit: u64,
-) -> Result<Option<(ExitStatus, Vec<u8>)>, String> {
+/// What `argv` did (its exit status, stdout and stderr), run in `root` to
+/// read a fact, or None: it cannot run. Past `limit` seconds it is killed
+/// with every process it started, and Err names it: a hung tool never hangs
+/// truefit.
+pub fn quiet(root: &Path, argv: &[String], limit: u64) -> Result<Option<Output>, String> {
     let Some(program) = argv.first().and_then(|p| find(root, p)) else {
         return Ok(None);
     };
     let mut command = Command::new(program);
     command.args(&argv[1..]).current_dir(root);
     match bounded(&mut command, Vec::new(), Some(Duration::from_secs(limit))) {
-        Ok(out) => Ok(out.ok().map(|o| (o.status, o.stdout))),
+        Ok(out) => Ok(out.ok()),
         Err(TimedOut) => Err(format!("`{}` timed out after {limit} s", argv.join(" "))),
     }
 }

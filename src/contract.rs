@@ -1039,8 +1039,8 @@ fn differ_file(name: &str) -> String {
 /// The first line its `version` command prints here, or None: none declared,
 /// or it cannot run; Err when it ran past `limit` seconds.
 fn version(root: &Path, s: &Standin, limit: u64) -> Result<Option<String>, String> {
-    Ok(quiet(root, &s.version, limit)?.map(|(_, out)| {
-        String::from_utf8_lossy(&out)
+    Ok(quiet(root, &s.version, limit)?.map(|out| {
+        String::from_utf8_lossy(&out.stdout)
             .lines()
             .next()
             .unwrap_or("")
@@ -1067,7 +1067,7 @@ fn differ(compare: &[String], a: &Answer, b: &Answer) -> Vec<String> {
 fn ready(root: &Path, argv: &[String], limit: u64) -> Result<(), String> {
     match quiet(root, argv, limit)? {
         _ if argv.is_empty() => Ok(()),
-        Some((status, _)) if status.success() => Ok(()),
+        Some(out) if out.status.success() => Ok(()),
         _ => Err(format!("`{}` did not succeed", argv.join(" "))),
     }
 }
