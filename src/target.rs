@@ -158,14 +158,9 @@ impl Target {
             .arg("-")
             .args(files)
             .current_dir(root)
-            .output()
-            .map_err(|e| format!("cannot run tar: {e}"))?;
-        if !tar.status.success() {
-            return Err(format!(
-                "tar cannot bundle the inputs: {}",
-                last(&tar.stderr)
-            ));
-        }
+            .output();
+        let tar =
+            (tar.ok().filter(|t| t.status.success())).ok_or("tar cannot bundle the inputs")?;
         let line = format!(
             "d=$(mktemp -d) && trap 'rm -rf \"$d\"' EXIT && cd \"$d\" && tar -xf - && {} contract --real {} --there",
             quote(&self.truefit),

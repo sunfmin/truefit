@@ -530,6 +530,16 @@ fn check_real(root: &Path, s: &Standin, settings: &Settings, how: &Real) -> Valu
         _ => real_run(root, s, settings, None)
             .map(|run| (run, version(root, s, settings.fact_limit))),
     };
+    // What `--on` reads of a run `--there`, run or not: who ran it, on what.
+    if let Real::There = how {
+        let (mut report, version) = match ran {
+            Ok((run, installed)) => (run.report, installed.ok().flatten()),
+            Err(not_run) => (not_run, None),
+        };
+        report["there"] = json!({"host": target::here(), "by": format!("truefit {}", env!("TRUEFIT_VERSION")),
+            "digest": before.digest, "version": version});
+        return report;
+    }
     let (
         Run {
             mut report,
@@ -541,11 +551,6 @@ fn check_real(root: &Path, s: &Standin, settings: &Settings, how: &Real) -> Valu
         Ok(ran) => ran,
         Err(not_run) => return not_run,
     };
-    if let Real::There = how {
-        report["there"] = json!({"host": target::here(), "by": format!("truefit {}", env!("TRUEFIT_VERSION")),
-            "digest": before.digest, "version": installed.as_ref().ok()});
-        return report;
-    }
     // An input changed while it ran: what it ran is neither the old inputs nor the new.
     if s.inputs(root, settings).map(|i| i.digest).as_ref() != Ok(&before.digest) {
         report["result"] = "fail".into();

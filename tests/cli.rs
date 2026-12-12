@@ -4793,3 +4793,104 @@ fn a_contract_with_a_target_is_run_and_judged_only_as_its_targets() {
         (&"mini".into(), &"1.0".into())
     );
 }
+
+/// The edges of a run on a target: the targets file read from the user's
+/// config directory, and refused when it is no TOML; a target with no `via`
+/// that is this host, and one that is not; a `via` that cannot start; and a
+/// run there that differs in one case, cannot run another, and finds the
+/// real program of a second contract missing.
+#[test]
+fn a_target_without_via_is_this_host_or_not_run_and_a_run_there_reports_as_one_here() {
+    let bin = env!("CARGO_BIN_EXE_truefit");
+    let dir = targeted("target-edges", &[]);
+    let via = dir.join("via");
+    std::fs::write(&via, "#!/bin/sh\nexec sh -c \"$1\"\n").unwrap();
+    Command::new("chmod").arg("+x").arg(&via).status().unwrap();
+    let config = dir.join("config/truefit");
+    std::fs::create_dir_all(&config).unwrap();
+    let on = |targets: &str, args: &[&str]| {
+        std::fs::write(config.join("targets.toml"), targets).unwrap();
+        answer(
+            Command::new(bin)
+                .args(args)
+                .current_dir(&dir)
+                .env_remove("TRUEFIT_TARGETS")
+                .env("XDG_CONFIG_HOME", dir.join("config")),
+        )
+    };
+    let real_e = ["contract", "--real", "e", "--on", "mini"];
+    let (code, out) = on("[target.mini\n", &real_e);
+    assert_eq!(code, Some(2), "{out:#}");
+    assert!(
+        out["error"][0]["fault"]
+            .as_str()
+            .unwrap()
+            .contains("targets.toml"),
+        "{out:#}"
+    );
+
+    let repo = "repos = [\"github.com/o/r\"]\n";
+    let here = format!("[target.mini]\nhost = \"{}\"\n{repo}", hostname());
+    let (code, out) = on(&here, &real_e);
+    assert_eq!(code, Some(0), "{out:#}");
+    let record = std::fs::read_to_string(dir.join(".truefit/e.json")).unwrap();
+    assert!(record.contains("\"target\": \"mini\""), "{record}");
+    let (code, out) = on(
+        &format!("[target.mini]\nhost = \"elsewhere\"\n{repo}"),
+        &real_e,
+    );
+    assert_eq!(code, Some(1), "{out:#}");
+    assert!(
+        out["standins"][0]["why"]
+            .as_str()
+            .unwrap()
+            .contains("reached by no `via`"),
+        "{out:#}"
+    );
+    let gone = format!("[target.mini]\nhost = \"x\"\nvia = [\"./no-such-via\"]\n{repo}");
+    let (_, out) = on(&gone, &real_e);
+    assert!(
+        out["standins"][0]["why"]
+            .as_str()
+            .unwrap()
+            .contains("cannot run `./no-such-via`"),
+        "{out:#}"
+    );
+
+    // There, `e` differs in one case and cannot run another; `other`'s real program is missing.
+    let toml = BOUND
+        .replace("[[standin]]\nname = \"other\"", "[[standin.case]]\nname = \"offline\"\nready = [\"false\"]\n\n[[standin]]\nname = \"other\"")
+        .replace("real = [\"echo\"]", "real = [\"truefit-no-such-real\"]");
+    std::fs::write(dir.join("truefit.toml"), toml).unwrap();
+    std::fs::write(
+        dir.join("tests/standins/fake-echo"),
+        "#!/bin/sh\necho other\n",
+    )
+    .unwrap();
+    let remote = format!(
+        "[target.mini]\nhost = \"{}\"\nvia = [\"{}\"]\ntruefit = \"{bin}\"\n{repo}",
+        hostname(),
+        via.display()
+    );
+    let (code, out) = on(&remote, &["contract", "--real", "--on", "mini"]);
+    assert_eq!(code, Some(1), "{out:#}");
+    let e = &out["standins"][0];
+    assert_eq!(e["result"], "fail", "{out:#}");
+    assert_eq!(e["cases"][1]["result"], "not run");
+    let differ: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join(".truefit/e.differ.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        (&differ["differ"], &differ["target"]),
+        (&serde_json::json!({"hi": ["stdout"]}), &"mini".into())
+    );
+    let other = &out["standins"][1];
+    assert_eq!(other["result"], "not run", "{out:#}");
+    assert!(
+        other["why"]
+            .as_str()
+            .unwrap()
+            .contains("`truefit-no-such-real` is not found here"),
+        "{out:#}"
+    );
+}
