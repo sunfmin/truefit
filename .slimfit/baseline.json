@@ -403,6 +403,14 @@
       "commits_90d": 7,
       "commits_total": 7,
       "reason": "Deep already: each function hides a real host effect behind one call (process-group kill at a limit, reading a #! line for whether a program can start without running it, PATH lookup, git, scratch dirs, records under .truefit); its callers never touch Command or the filesystem for these, and its churn is new host facts added in place."
+    },
+    {
+      "suite": "rust",
+      "file": "src/check.rs",
+      "prod_lines": 201,
+      "commits_90d": 5,
+      "commits_total": 5,
+      "reason": "Already deep: one entry, run(root), hides the survey, each stand-in's case run, staleness, promise judging and the report's shape behind one call main makes; it reuses contract's and promise's code rather than duplicating it, and its 5 commits followed changes in those modules. Splitting its report-building into helpers would add shallow pass-throughs"
     }
   ],
   "kept_spans": [
