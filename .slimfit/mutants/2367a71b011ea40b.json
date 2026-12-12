@@ -1,0 +1,22 @@
+{
+  "tree": "a3c16569ce1cc4b31eaf28f5fe06036b75c97756+d1fba762150c532c",
+  "picker": "codex:01a26a2e-1046-7190-9faa-bf69f4ad5f1c:default",
+  "author": "claude-code:344d26f8-b1f0-56d7-b4f3-228e00532383:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/contract.rs:1070:22: replace match guard out.status.success() with true in ready",
+        "why": "A readiness command that launches and exits nonzero would be accepted, while missing commands and timeouts would still be rejected.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/contract.rs:1042:5: replace version -> Result<Option<String>, String> with Ok(Some(String::new()))",
+        "why": "A test that only checks for the presence of a version could miss that the command's first stdout line has been replaced with an empty string.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 22
+}

@@ -27,20 +27,40 @@ pub fn names<'a>(listed: &str, arg: &'a str) -> Vec<(&'a str, bool)> {
 }
 
 /// The suite's listing, one test a line: `command` run by `sh -c` in `root`,
-/// killed past `limit` seconds. A listing that cannot be had is a fault.
+/// killed past `limit` seconds. A listing that cannot be had is a fault; one
+/// that fails names its exit code and the last `STDERR_TAIL` lines of its
+/// stderr, where the cause (a build that broke) is.
 pub fn list(root: &Path, command: &str, limit: u64) -> Result<String, Vec<Value>> {
     let argv = ["sh", "-c", command].map(String::from);
     let why = match crate::host::quiet(root, &argv, limit) {
-        Ok(Some((status, out))) if status.success() => {
-            return Ok(String::from_utf8_lossy(&out).into_owned());
+        Ok(Some(out)) if out.status.success() => {
+            return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
         }
-        Ok(_) => format!("`{command}` did not succeed"),
+        Ok(Some(out)) => failed(command, out.status.code(), &out.stderr),
+        Ok(None) => format!("`{command}` cannot run here"),
         Err(e) => e,
     };
     Err(vec![fault(
         format!("`[promises] tests`: {why}"),
         "make `[promises] tests` a command that prints the suite's tests, one per line, within `tests_limit` seconds",
     )])
+}
+
+/// The most lines of a failed listing's stderr its fault holds.
+const STDERR_TAIL: usize = 20;
+
+/// Why the listing `command` failed: its exit code (`code` None: killed by
+/// a signal) and the end of its `stderr`.
+fn failed(command: &str, code: Option<i32>, stderr: &[u8]) -> String {
+    let exited = code.map_or("was killed by a signal".into(), |c| format!("exited {c}"));
+    let stderr = String::from_utf8_lossy(stderr);
+    let lines: Vec<&str> = stderr.trim_end().lines().collect();
+    let tail = lines[lines.len().saturating_sub(STDERR_TAIL)..].join("\n");
+    if tail.trim().is_empty() {
+        format!("`{command}` {exited}, printing nothing on stderr")
+    } else {
+        format!("`{command}` {exited}; its stderr ends:\n{tail}")
+    }
 }
 
 /// Why the tests `arg` names are not all in `listed`, or None: each is.
@@ -101,5 +121,48 @@ mod tests {
             let why = missing.map(|m| format!("`test {arg}`: the suite lists no test {m}"));
             assert_eq!(super::unlisted(Some(listed), arg), why, "{arg:?}");
         }
+    }
+
+    /// A failed listing's fault holds its exit code and only the last
+    /// `STDERR_TAIL` lines of its stderr.
+    #[test]
+    fn a_failed_listing_says_its_exit_code_and_the_end_of_its_stderr() {
+        let long: String = (1..=25).map(|i| format!("line {i}\n")).collect();
+        let tail: Vec<String> = (6..=25).map(|i| format!("line {i}")).collect();
+        let cases = [
+            (
+                Some(3),
+                "build broke\n",
+                "`t` exited 3; its stderr ends:\nbuild broke".to_string(),
+            ),
+            (
+                Some(1),
+                " \n",
+                "`t` exited 1, printing nothing on stderr".to_string(),
+            ),
+            (
+                None,
+                "",
+                "`t` was killed by a signal, printing nothing on stderr".to_string(),
+            ),
+            (
+                Some(2),
+                &long,
+                format!("`t` exited 2; its stderr ends:\n{}", tail.join("\n")),
+            ),
+        ];
+        for (code, stderr, want) in cases {
+            assert_eq!(
+                super::failed("t", code, stderr.as_bytes()),
+                want,
+                "{stderr:?}"
+            );
+        }
+        // `check --help` and `promise --help` say the bound as it is.
+        let says = format!("last {} lines of", super::STDERR_TAIL);
+        let manual = include_str!("manual.md")
+            .replace("\n  ", " ")
+            .replace('\n', " ");
+        assert_eq!(manual.matches(&says).count(), 2, "{says}");
     }
 }

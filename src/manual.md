@@ -76,7 +76,9 @@ promise`; it runs their code, each once.
   next`'s.
 
 It exits 0 when nothing fails, 1 when something does, 2 on a fault in
-`truefit.toml` or a `[promises] tests` that fails or passes `tests_limit`.
+`truefit.toml` or a `[promises] tests` that fails or passes `tests_limit`;
+a failing listing's fault holds its exit code and the last 20 lines of
+its stderr, where a broken build says why.
 A repo without `truefit.toml` is checked as one declaring nothing, so
 removing the file, or a declaration, hides nothing from it. Its answer:
 
@@ -747,8 +749,9 @@ A check is reached, or the promise is `unreached`:
   failures a promise is about. Its freshness is `truefit contract`'s.
 - `test <name>[, <name>...]`: each name is in the suite's listing, the
   lines `[promises] tests` prints (run in the repo by `sh -c`, killed past
-  `tests_limit` seconds); or the promise is `unchecked`, its `why` naming
-  the test not listed. A line holds a name when it is the name or ends
+  `tests_limit` seconds; one that fails is a fault, exit 2, holding its exit
+  code and the last 20 lines of its stderr); or the promise is
+  `unchecked`, its `why` naming the test not listed. A line holds a name when it is the name or ends
   with it after `::`, `/` or `.`, cargo's trailing `: test` aside:
   `cli::kept_once: test` holds `kept_once`, `Suite.Case/test_two` holds
   `test_two`. A name may hold commas, written as listed: from the left,
