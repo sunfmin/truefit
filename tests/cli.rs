@@ -4917,3 +4917,45 @@ fn a_target_without_via_is_this_host_or_not_run_and_a_run_there_reports_as_one_h
         "{out:#}"
     );
 }
+
+/// A stand-in found through a declared path and a default one is one
+/// stand-in: a wrapper's run naming it by its name alone registers it.
+#[test]
+fn a_stand_in_found_through_a_declared_and_a_default_path_counts_once() {
+    let wrap =
+        "#!/bin/sh\nd=$(dirname \"$0\"); shift; p=$1; shift; exec \"$d/../standins/$p\" \"$@\"\n";
+    let toml = r#"[contract]
+standins = ["crates/x/tests/standins/*"]
+[[standin]]
+name = "brew"
+run = ["crates/x/tests/contract/read", "--standin", "brew"]
+real = ["truefit-no-such-real-brew"]
+faults = ["down"]
+[[standin.case]]
+name = "hello"
+[[standin.case]]
+name = "down"
+fault = "down"
+"#;
+    let dir = project(
+        "found-twice",
+        &[
+            ("crates/x/tests/standins/brew", STANDIN, true),
+            ("crates/x/tests/contract/read", wrap, true),
+        ],
+        Some(toml),
+    );
+    let (_, out) = truefit_in(&dir, &["check"]);
+    let s = &out["standins"];
+    assert_eq!(
+        (&s["found"], &s["registered"]),
+        (&serde_json::json!(1), &serde_json::json!(1)),
+        "{out:#}"
+    );
+    let kinds: Vec<&Value> = (out["failing"].as_array().into_iter().flatten())
+        .map(|f| &f["kind"])
+        .collect();
+    for kind in ["no-contract", "outside-paths"] {
+        assert!(!kinds.iter().any(|k| *k == kind), "{kind}: {out:#}");
+    }
+}
