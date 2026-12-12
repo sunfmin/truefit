@@ -9,3 +9,4 @@ ignore = ["src/manual.md", "testdata/**"]
 "docs/adr/0001-truefit-holds-the-ties-between-tests-models-and-the-real-system.md" = "adr"
 "docs/adr/0002-a-promise-registry-ties-each-promise-to-its-check-up-a-fixed-ladder.md" = "adr"
 "docs/adr/0003-releases-are-signed-and-notarized-by-the-taps-workflow.md" = "adr"
+"docs/adr/0004-truefit-check-is-the-gates-one-step-and-finds-stand-ins-by-default.md" = "adr"

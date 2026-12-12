@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "truefit itself: `contract` 0.00 s, `check` 2.19 s; nearly all of it is `cargo test --workspace -- --list`, which `truefit promise` costs too (1.9 to 2.3 s), and which the old gate never ran.",
+  "source": "docs/adr/0004-truefit-check-is-the-gates-one-step-and-finds-stand-ins-by-default.md:20",
+  "why": "a measurement of the old gate, not a promise truefit makes"
+}

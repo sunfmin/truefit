@@ -89,7 +89,19 @@ pub struct Promise {
     concurrent: bool,
 }
 
+impl Sources {
+    /// The files whose sentences are candidates.
+    pub fn sources(&self) -> &[String] {
+        &self.sources
+    }
+}
+
 impl Promise {
+    /// The file and line that make it.
+    pub fn source(&self) -> &str {
+        &self.source
+    }
+
     pub fn checks(&self) -> Vec<(&str, &str)> {
         let mut c: Vec<(&str, &str)> = self
             .check
@@ -169,13 +181,11 @@ pub fn run(root: &Path, marks: &[&str], why: Option<&str>) -> Result<(Value, boo
         owed.extend(model_owed(&config));
         mark(root, &found, &owed, marks, why)?;
     }
-    let listed = listing(root, &config)?;
-    let promises: Vec<Value> = config
-        .promise
-        .iter()
-        .map(|p| status(root, &config, p, listed.as_deref()).0)
-        .collect();
-    let (unmarked, unregistered) = candidates(root, &config, &found);
+    let Judged {
+        promises,
+        unmarked,
+        unregistered,
+    } = judge(root, &config, &found)?;
     let failing = |s: &str| promises.iter().filter(|p| p["status"] == s).count();
     let mut next = Vec::new();
     if failing("unreached") > 0 {
@@ -206,6 +216,30 @@ pub fn run(root: &Path, marks: &[&str], why: Option<&str>) -> Result<(Value, boo
         "next": next.join("; "),
     });
     Ok((report, ok))
+}
+
+/// Each promise's report (`status`, and `why` when it fails), and of the
+/// candidates `found`, those unmarked and those marked a promise that none
+/// registers: what `truefit promise` and `truefit check` judge alike.
+pub struct Judged {
+    pub promises: Vec<Value>,
+    pub unmarked: Vec<Value>,
+    pub unregistered: Vec<Value>,
+}
+
+/// Judges every promise and candidate, running the suite's listing once
+/// (when a `test` check names a test).
+pub fn judge(root: &Path, config: &Config, found: &[Value]) -> Result<Judged, Vec<Value>> {
+    let listed = listing(root, config)?;
+    let promises = (config.promise.iter())
+        .map(|p| status(root, config, p, listed.as_deref()).0)
+        .collect();
+    let (unmarked, unregistered) = candidates(root, config, found);
+    Ok(Judged {
+        promises,
+        unmarked,
+        unregistered,
+    })
 }
 
 /// The suite's listing, when a promise's `test` check names a test and
@@ -268,7 +302,7 @@ fn status<'p>(
                     .find(|s| s.name == arg)
                     .and_then(|s| {
                         let globs = config.contract.globs();
-                        contract::without_faults(root, s, &s.programs(root, globs).0)
+                        contract::without_faults(root, s, &s.programs(root, &globs).0)
                     })
                     .map(|(why, _)| format!("`contract {arg}`: stand-in {arg}: {why}")),
                 _ => None,
@@ -345,7 +379,7 @@ fn candidates(root: &Path, config: &Config, found: &[Value]) -> (Vec<Value>, Vec
 }
 
 /// Every sentence in `[promises] sources` with a promise word, as a candidate.
-fn sentences(root: &Path, config: &Config) -> Vec<Value> {
+pub fn sentences(root: &Path, config: &Config) -> Vec<Value> {
     let mut found = Vec::new();
     for glob in &config.promises.sources {
         for file in crate::glob::expand(root, glob) {

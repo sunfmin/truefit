@@ -1,6 +1,8 @@
 # Glossary
 
 - **Stand-in**: a program a system's tests run in place of a real one it drives (launchctl, tmux, an engine, 1Password's `op`, a store). Also called a fake.
+- **Stand-in paths**: where stand-ins are looked for: `[contract] standins` and the default places (tests/standins/ first; `src/contract.rs`, DEFAULT_STANDINS). A program there is a stand-in; any other file a data fixture.
+- **Check**: `truefit check`, the gate's one step: every tie judged without the real system, failing on each thing left out (`src/check.rs`).
 - **Contract**: the cases a stand-in and its real program must answer alike. A stand-in without one is untested against reality.
 - **Fault**: a failure a stand-in can answer (a refused edit, an unreachable network), named in its `faults` and held by a contract case whose real side fails the same way. A stand-in with none makes every test through it succeed.
 - **Real run**: a contract's cases run against the real program, outside any gate. Its date is the contract's freshness.

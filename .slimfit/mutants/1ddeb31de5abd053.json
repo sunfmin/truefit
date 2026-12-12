@@ -1,0 +1,28 @@
+{
+  "tree": "66673604fbf8ee30868e0d25f9f5180eb9a8cfda+d1fba762150c532c",
+  "picker": "codex:01a269f2-39a2-7140-9d7a-80f9e2b1cdff:default",
+  "author": "claude-code:ca1c9177-3cbe-574b-830f-ea10a6f27ac2:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/check.rs:132:58: replace == with != in run",
+        "why": "The passing promise scenario checks the exit code and failure kinds but leaves the reported count of checked promises unasserted.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/check.rs:147:9: replace && with || in run",
+        "why": "The passing wrapper scenario has stand-ins and no promise candidates, so it could incorrectly report that there was nothing to check without failing the test.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/promise.rs:299:17: delete match arm \"contract\" in status",
+        "why": "The gate reports missing stand-in faults independently, which can mask a contract-backed promise incorrectly passing when its stand-in has no fault coverage.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 321
+}
