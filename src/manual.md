@@ -121,10 +121,14 @@ removing the file, or a declaration, hides nothing from it. Its answer:
 
 Under each path of `[contract] standins` (a glob, or a directory standing
 for its files) and, in every repo, under the default places:
-`tests/standins/`, `tests/fake/`, `tests/fakes/`, `tests/fake-*`, and the
-same under `crates/*/`. A new stand-in goes in `tests/standins/`, where
-the generators (agent-cli, tide-cli, agent-xcode) put theirs; declare
-`standins` only for another place. A stand-in is a program found there:
+`tests/standins/`, `tests/fake/`, `tests/fakes/`, `tests/fake-*`, the
+same under `Tests/` (as Swift names it) and under `crates/*/`. A path is
+matched as the disk matches it: on a case-insensitive disk (a Mac's)
+`tests/standins/x` and `Tests/standins/x` are one stand-in, found as the
+disk spells it, and a `run` may name it either way. A new stand-in goes
+in `tests/standins/`, where the generators (agent-cli, tide-cli,
+agent-xcode) put theirs; declare `standins` only for another place. A
+stand-in is a program found there:
 a file that is executable, opens with a `#!` line, or is a script's
 source by its extension (`.sh`, `.bash`, `.zsh`, `.py`, `.rb`, `.pl`,
 `.js`, `.mjs`, `.ts`, `.swift`, `.rs`, `.go`). Any other file there (a

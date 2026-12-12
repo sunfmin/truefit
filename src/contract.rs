@@ -758,12 +758,17 @@ impl Standin {
 /// Where stand-ins are looked for in every repo, beside `[contract]
 /// standins`: the place the generators (agent-cli, tide-cli, agent-xcode)
 /// put a new one, `tests/standins/`, and the places repos already use, at
-/// the root and in each crate of a workspace.
-pub const DEFAULT_STANDINS: [&str; 8] = [
+/// the root (`Tests/` too, as Swift names it) and in each crate of a
+/// workspace.
+pub const DEFAULT_STANDINS: [&str; 12] = [
     "tests/standins",
     "tests/fake",
     "tests/fakes",
     "tests/fake-*",
+    "Tests/standins",
+    "Tests/fake",
+    "Tests/fakes",
+    "Tests/fake-*",
     "crates/*/tests/standins",
     "crates/*/tests/fake",
     "crates/*/tests/fakes",
@@ -794,21 +799,27 @@ pub fn survey(root: &Path, config: &Config) -> Survey {
     let declared = config.contract.standins.as_deref().unwrap_or_default();
     let canon = |w: &str| root.join(w).canonicalize().ok();
     let bare = |p: &str| p.trim_start_matches("./").to_string();
+    let under: Vec<(&String, Vec<String>)> = (looked.iter())
+        .map(|g| (g, crate::glob::expand(root, g)))
+        .collect();
+    // Each file looked at, told apart as the disk tells them: on a
+    // case-insensitive one `tests/x` and `Tests/x` are one file.
+    let reached: Vec<_> = (under.iter())
+        .flat_map(|(_, paths)| paths.iter().filter_map(|p| canon(p)))
+        .collect();
     let (mut named, mut outside) = (Vec::new(), Vec::new());
     for s in &config.standin {
         let program = bare(&s.programs(root, &looked).0);
-        if !looked
-            .iter()
-            .any(|g| crate::glob::covers(&bare(g), &program))
-        {
+        let covered = (looked.iter()).any(|g| crate::glob::covers(&bare(g), &program))
+            || canon(&program).is_some_and(|c| reached.contains(&c));
+        if !covered {
             outside.push((s.name.clone(), program.clone()));
         }
         let words = s.run.iter().filter(|w| w.contains('/'));
         named.extend(words.chain([&program]).filter_map(|w| canon(w)));
     }
     let (mut found, mut unregistered, mut empty) = (Vec::new(), Vec::new(), Vec::new());
-    for glob in &looked {
-        let paths = crate::glob::expand(root, glob);
+    for (glob, paths) in under {
         if paths.is_empty() && declared.contains(glob) {
             empty.push(glob.clone());
         }

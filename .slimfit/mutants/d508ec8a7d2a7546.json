@@ -1,0 +1,22 @@
+{
+  "tree": "43ca027dbb52bde5b387c68c259bc6b176c37c7d+d1fba762150c532c",
+  "picker": "codex:01a26a30-429b-72a1-bff9-de0ae2134544:default",
+  "author": "claude-code:801e2363-c825-5af9-82f1-b52ab31c9d8d:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/glob.rs:72:9: delete match arm (Some(n), None) in spelled",
+        "why": "On a case-sensitive filesystem, the test only checks paths whose requested spelling already matches the directory entry, so dropping the spelling correction can survive.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/glob.rs:66:8: delete ! in spelled",
+        "why": "The fixtures never assert that a differently cased literal stays missing on a case-sensitive filesystem, where the inverted guard can resolve it to an existing entry.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 26
+}
