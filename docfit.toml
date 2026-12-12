@@ -10,3 +10,5 @@ ignore = ["src/manual.md", "testdata/**"]
 "docs/adr/0002-a-promise-registry-ties-each-promise-to-its-check-up-a-fixed-ladder.md" = "adr"
 "docs/adr/0003-releases-are-signed-and-notarized-by-the-taps-workflow.md" = "adr"
 "docs/adr/0004-truefit-check-is-the-gates-one-step-and-finds-stand-ins-by-default.md" = "adr"
+"docs/adr/0005-a-real-run-is-bound-to-its-contracts-inputs.md" = "adr"
+"docs/adr/0006-a-contract-names-the-machine-that-verifies-it-and-the-user-says-how-to-reach-it.md" = "adr"

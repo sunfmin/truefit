@@ -489,7 +489,7 @@ fn next_gives_each_kind_of_task_once_on_the_sample_with_its_evidence() {
         differ["files"],
         serde_json::json!(["./plutil-wrong", ".truefit/plutil-wrong.differ.json"])
     );
-    let lint = &differ["evidence"]["real_run"]["cases"][0];
+    let lint = &differ["evidence"]["real_run"]["answers"][0];
     assert_eq!(lint["case"], "lint-bad");
     assert_eq!(lint["real"]["exit"], 1);
     assert_ne!(lint["standin"], lint["real"]);
@@ -673,11 +673,10 @@ args = ["hi"]
         .unwrap()
         .stdout;
     let month = String::from_utf8(month).unwrap();
-    std::fs::write(
-        dir.join(".truefit/echo.json"),
-        format!(r#"{{"date": "{}", "version": null}}"#, month.trim()),
-    )
-    .unwrap();
+    let file = dir.join(".truefit/echo.json");
+    let mut record: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    record["date"] = month.trim().into();
+    std::fs::write(&file, record.to_string()).unwrap();
     let (code, out) = truefit_in(&dir, &["next", "--all"]);
     assert_eq!(code, Some(0), "{out:#}");
     assert_eq!(out["tasks"], serde_json::json!([]), "{out:#}");
@@ -4203,4 +4202,718 @@ fn check_blocks_eleven_stand_ins_with_two_registered_and_next_still_gives_the_ta
     assert_eq!(code, Some(0), "{out:#}");
     assert_eq!(out["counts"]["no-contract"], 9, "{out:#}");
     assert_eq!(out["counts"]["unregistered-promise"], 1, "{out:#}");
+}
+
+/// A contract behind a wrapper, with a module its stand-in loads (`inputs`)
+/// and a case dir, beside a second contract: what its real run is bound to.
+const BOUND: &str = r#"[[standin]]
+name = "e"
+run = ["tests/wrap", "tests/standins/fake-echo"]
+real = ["tests/wrap", "echo"]
+inputs = ["tests/standins/lib.sh"]
+no_faults = { why = "echo cannot fail", sha256 = "-" }
+
+[[standin.case]]
+name = "hi"
+dir = "cases/hi"
+args = ["hi"]
+
+[[standin]]
+name = "other"
+run = ["/bin/echo"]
+real = ["echo"]
+
+[[standin.case]]
+name = "c"
+args = ["x"]
+"#;
+
+fn bound(tag: &str) -> PathBuf {
+    project(
+        tag,
+        &[
+            ("tests/wrap", "#!/bin/sh\nexec \"$@\"\n", true),
+            (
+                "tests/standins/fake-echo",
+                "#!/bin/sh\n. \"$(dirname \"$0\")/lib.sh\"\necho \"$@\"\n",
+                true,
+            ),
+            ("tests/standins/lib.sh", "# loaded by fake-echo\n", false),
+            ("cases/hi/data.txt", "data\n", false),
+        ],
+        Some(BOUND),
+    )
+}
+
+/// `truefit check`'s judgment of stand-in `name`'s real run: None when it
+/// holds, else why not. Asserts check ran nothing real and wrote nothing.
+fn stale_in_check(dir: &Path, name: &str) -> Option<Vec<String>> {
+    let (_, out) = truefit_in(dir, &["check"]);
+    let runs = &out["real_runs"];
+    if runs["fresh"].as_array().unwrap().iter().any(|n| n == name) {
+        return None;
+    }
+    let stale = (runs["stale"].as_array().unwrap().iter())
+        .find(|s| s["name"] == name)
+        .unwrap_or_else(|| panic!("{out:#}"));
+    let accept = stale["accept"].as_str().unwrap();
+    assert!(
+        accept.starts_with(&format!("truefit contract --real {name}")),
+        "{accept}"
+    );
+    Some(serde_json::from_value(stale["why"].clone()).unwrap())
+}
+
+/// A real run's record binds the contract's inputs by digest: a change to
+/// any of them makes it stale at once, in `check` (which runs nothing real)
+/// and in `next`, and naming which; a change to anything else does not.
+#[test]
+fn a_real_run_is_stale_once_any_input_of_its_contract_changes_and_only_then() {
+    let dir = bound("bound");
+    let (code, out) = truefit_in(&dir, &["contract", "--real"]);
+    assert_eq!(code, Some(0), "{out:#}");
+    let record: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join(".truefit/e.json")).unwrap())
+            .unwrap();
+    let inputs: Vec<&String> = record["inputs"].as_object().unwrap().keys().collect();
+    assert_eq!(
+        inputs,
+        [
+            "cases/hi/data.txt",
+            "tests/standins/fake-echo",
+            "tests/standins/lib.sh",
+            "tests/wrap",
+            "truefit.toml [[standin]]"
+        ]
+    );
+    assert_eq!(record["cases"], serde_json::json!({"hi": "agree"}));
+    assert_eq!(record["digest"].as_str().unwrap().len(), 64);
+    assert_eq!(stale_in_check(&dir, "e"), None);
+    let (_, fresh) = truefit_in(&dir, &["check"]);
+
+    // Each input in turn, the stand-in changed with the real program's version the same among them.
+    let toml = |from: &str, to: &str| {
+        let text = BOUND.replacen(from, to, 1);
+        assert_ne!(text, BOUND);
+        ("truefit.toml", text, "truefit.toml [[standin]]")
+    };
+    let file = |path: &'static str| {
+        let text = std::fs::read_to_string(dir.join(path)).unwrap() + "# changed\n";
+        (path, text, path)
+    };
+    for (path, text, named) in [
+        file("tests/standins/fake-echo"),
+        file("tests/wrap"),
+        file("tests/standins/lib.sh"),
+        file("cases/hi/data.txt"),
+        toml("args = [\"hi\"]", "args = [\"ho\"]"),
+        toml("\"echo\"]\ninputs", "\"/bin/echo\"]\ninputs"),
+        toml(
+            "dir = \"cases/hi\"\n",
+            "dir = \"cases/hi\"\nstdin = \"x\"\n",
+        ),
+        toml("name = \"hi\"\n", "name = \"hi\"\nfiles = [\"out\"]\n"),
+        toml(
+            "no_faults = { why = \"echo cannot fail\", sha256 = \"-\" }\n",
+            "faults = [\"f\"]\n[[standin.case]]\nname = \"f\"\nfault = \"f\"\n",
+        ),
+        toml(
+            "inputs = [",
+            "normalise = [{ pattern = 'x', replace = 'y' }]\ninputs = [",
+        ),
+        toml("inputs = [", "compare = [\"exit\"]\ninputs = ["),
+    ] {
+        let was = std::fs::read(dir.join(path)).unwrap();
+        std::fs::write(dir.join(path), &text).unwrap();
+        let why = stale_in_check(&dir, "e").unwrap_or_else(|| panic!("{path}: still fresh"));
+        assert_eq!(
+            why,
+            [format!("its inputs changed since: {named}")],
+            "{path}"
+        );
+        let (_, next) = truefit_in(&dir, &["next", "--all"]);
+        let notes = next["notes"].to_string();
+        assert!(
+            notes.contains("stand-in e is stale (its inputs changed since"),
+            "{next:#}"
+        );
+        std::fs::write(dir.join(path), was).unwrap();
+        assert_eq!(stale_in_check(&dir, "e"), None, "{path} put back");
+    }
+
+    // A file gone from a case dir is a change too.
+    let data = dir.join("cases/hi/data.txt");
+    let was = std::fs::read(&data).unwrap();
+    std::fs::remove_file(&data).unwrap();
+    let why = stale_in_check(&dir, "e").unwrap();
+    assert_eq!(why, ["its inputs changed since: cases/hi/data.txt"]);
+    std::fs::write(&data, was).unwrap();
+
+    // Comments, order, what only describes it, and another contract are no input.
+    let reordered = format!(
+        "# a comment\n{}",
+        BOUND
+            .replace("name = \"e\"\n", "name = \"e\"\nneeds = \"echo\"\n")
+            .replace("echo cannot fail", "echo never fails")
+            .replace("args = [\"x\"]", "args = [\"y\"]")
+    );
+    std::fs::write(dir.join("truefit.toml"), reordered).unwrap();
+    std::fs::write(dir.join("README.md"), "unrelated\n").unwrap();
+    assert_eq!(stale_in_check(&dir, "e"), None);
+    assert!(stale_in_check(&dir, "other").unwrap()[0].contains("its inputs changed since"));
+    let (_, stale) = truefit_in(&dir, &["check"]);
+    assert_eq!(
+        stale["failing"], fresh["failing"],
+        "a stale real run fails no gate"
+    );
+}
+
+/// A run of every case again with nothing changed records the same; one
+/// whose real side now answers otherwise records which parts differ and
+/// keeps the last pass, writing neither side's output anywhere.
+#[test]
+fn a_rerun_records_the_same_and_a_differing_one_keeps_no_output() {
+    let dir = bound("rerun");
+    let read = |f: &str| std::fs::read_to_string(dir.join(".truefit").join(f)).unwrap();
+    assert_eq!(truefit_in(&dir, &["contract", "--real", "e"]).0, Some(0));
+    let first = read("e.json");
+    assert_eq!(truefit_in(&dir, &["contract", "--real", "e"]).0, Some(0));
+    assert_eq!(read("e.json"), first, "the same inputs, the same record");
+
+    let fake = dir.join("tests/standins/fake-echo");
+    std::fs::write(&fake, "#!/bin/sh\necho secret-token-123\n").unwrap();
+    let (code, out) = truefit_in(&dir, &["contract", "--real", "e"]);
+    assert_eq!(code, Some(1), "{out:#}");
+    assert_eq!(read("e.json"), first, "a differing run refreshes no pass");
+    let differ: Value = serde_json::from_str(&read("e.differ.json")).unwrap();
+    assert_eq!(differ["differ"], serde_json::json!({"hi": ["stdout"]}));
+    assert_eq!(differ["cases"], serde_json::json!({"hi": "differ"}));
+    assert_ne!(
+        differ["digest"],
+        serde_json::from_str::<Value>(&first).unwrap()["digest"]
+    );
+    assert!(!read("e.differ.json").contains("secret-token-123"));
+    // The one who ran it sees both answers.
+    assert_eq!(
+        out["standins"][0]["cases"][0]["standin"]["stdout"],
+        "secret-token-123\n"
+    );
+    let (_, next) = truefit_in(&dir, &["next", "--all"]);
+    let task = (next["tasks"].as_array().unwrap().iter())
+        .find(|t| t["kind"] == "differing-case")
+        .unwrap_or_else(|| panic!("{next:#}"));
+    assert_eq!(task["summary"], "stand-in e answers unlike `echo` in hi");
+    assert_eq!(
+        task["evidence"]["real_run"]["answers"][0]["standin"]["stdout"],
+        "secret-token-123\n"
+    );
+}
+
+/// A declared input that is not there fails the check and is no real run;
+/// a case not run keeps the last differing record; an input changed while
+/// the run ran records nothing.
+#[test]
+fn a_missing_input_a_case_not_run_and_an_input_changed_mid_run_record_nothing() {
+    let dir = bound("missing-input");
+    std::fs::remove_file(dir.join("tests/standins/lib.sh")).unwrap();
+    let (code, out) = truefit_in(&dir, &["check"]);
+    assert_eq!(code, Some(1), "{out:#}");
+    let kinds: Vec<&Value> = out["failing"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| &f["kind"])
+        .collect();
+    assert!(kinds.contains(&&Value::from("missing-input")), "{out:#}");
+    let (code, out) = truefit_in(&dir, &["contract", "--real", "e"]);
+    assert_eq!(code, Some(1), "{out:#}");
+    assert_eq!(out["standins"][0]["result"], "not run");
+    assert!(
+        out["standins"][0]["why"]
+            .as_str()
+            .unwrap()
+            .contains("`tests/standins/lib.sh`")
+    );
+    assert!(!dir.join(".truefit/e.json").exists());
+
+    // A partial run: the case that ran agrees, the other is not run here.
+    let dir = bound("partial");
+    let toml = BOUND.replace(
+        "[[standin]]\nname = \"other\"",
+        "[[standin.case]]\nname = \"offline\"\nready = [\"false\"]\nneeds = \"no network\"\n\n[[standin]]\nname = \"other\"",
+    );
+    std::fs::write(dir.join("truefit.toml"), &toml).unwrap();
+    std::fs::create_dir_all(dir.join(".truefit")).unwrap();
+    std::fs::write(
+        dir.join(".truefit/e.differ.json"),
+        "{\"differ\": {\"offline\": [\"stdout\"]}}\n",
+    )
+    .unwrap();
+    let (code, out) = truefit_in(&dir, &["contract", "--real", "e"]);
+    assert_eq!(code, Some(1), "{out:#}");
+    assert_eq!(out["standins"][0]["result"], "not run");
+    assert!(
+        !dir.join(".truefit/e.json").exists(),
+        "not run refreshes no pass"
+    );
+    assert!(
+        dir.join(".truefit/e.differ.json").exists(),
+        "nor clears a difference it did not rerun"
+    );
+
+    // The real side edits the stand-in while the run runs.
+    let dir = bound("race");
+    let edit = dir.join("edit");
+    std::fs::write(
+        &edit,
+        format!(
+            "#!/bin/sh\necho '# edited' >> {}\necho \"$@\"\n",
+            dir.join("tests/standins/fake-echo").display()
+        ),
+    )
+    .unwrap();
+    Command::new("chmod").arg("+x").arg(&edit).status().unwrap();
+    std::fs::write(
+        dir.join("truefit.toml"),
+        BOUND.replace("\"echo\"]\ninputs", "\"./edit\"]\ninputs"),
+    )
+    .unwrap();
+    let (code, out) = truefit_in(&dir, &["contract", "--real", "e"]);
+    assert_eq!(code, Some(1), "{out:#}");
+    assert!(
+        out["standins"][0]["fault"]
+            .as_str()
+            .unwrap()
+            .contains("changed while it ran"),
+        "{out:#}"
+    );
+    assert!(!dir.join(".truefit/e.json").exists());
+}
+
+/// A record an older truefit wrote, a date and a version, is read and
+/// stale until its contract's real run is run again, which rewrites it.
+#[test]
+fn a_record_without_a_digest_is_stale_until_run_again() {
+    let dir = bound("old-record");
+    std::fs::create_dir_all(dir.join(".truefit")).unwrap();
+    let today = String::from_utf8(
+        Command::new("date")
+            .args(["-u", "+%F"])
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join(".truefit/e.json"),
+        format!("{{\"date\": \"{}\", \"version\": null}}\n", today.trim()),
+    )
+    .unwrap();
+    let why = stale_in_check(&dir, "e").unwrap();
+    assert_eq!(why.len(), 1, "{why:?}");
+    assert!(
+        why[0].contains("binds no inputs") && why[0].contains("run it again"),
+        "{why:?}"
+    );
+    let (_, plain) = truefit_in(&dir, &["contract"]);
+    assert_eq!(plain["standins"][0]["real_run"]["date"], today.trim());
+    assert_eq!(truefit_in(&dir, &["contract", "--real", "e"]).0, Some(0));
+    assert_eq!(stale_in_check(&dir, "e"), None);
+}
+
+/// truefit in `dir` with `targets` as the user's targets file.
+fn truefit_targets(dir: &Path, targets: &str, args: &[&str]) -> (Option<i32>, Value) {
+    let file = dir.join("targets.toml");
+    std::fs::write(&file, targets).unwrap();
+    answer(
+        Command::new(env!("CARGO_BIN_EXE_truefit"))
+            .args(args)
+            .current_dir(dir)
+            .env("TRUEFIT_TARGETS", &file),
+    )
+}
+
+/// The bound project as a repo whose origin is github.com/o/r, with an
+/// executable `name` holding `body`, as a target's `via` or `truefit`.
+fn targeted(tag: &str, scripts: &[(&str, String)]) -> PathBuf {
+    let dir = bound(tag);
+    git_in(&dir, &["init", "-q"]);
+    git_in(&dir, &["remote", "add", "origin", "git@github.com:o/r.git"]);
+    for (name, body) in scripts {
+        std::fs::write(dir.join(name), body).unwrap();
+        Command::new("chmod")
+            .arg("+x")
+            .arg(dir.join(name))
+            .status()
+            .unwrap();
+    }
+    dir
+}
+
+fn hostname() -> String {
+    let out = Command::new("hostname").arg("-s").output().unwrap().stdout;
+    String::from_utf8(out).unwrap().trim().to_lowercase()
+}
+
+/// A target `mini` reached through `via` (a script that runs the line it is
+/// given here, as ssh would there), whose host is `host`.
+fn mini(via: &str, host: &str, truefit: &str, repos: &str) -> String {
+    format!(
+        "[target.mini]\nhost = \"{host}\"\nvia = [\"{via}\"]\ntruefit = \"{truefit}\"\nrepos = [{repos}]\n"
+    )
+}
+
+/// `--on <target>` runs the contract there on the inputs as they are here,
+/// checks the host, the truefit and the inputs' digest it answers, and
+/// records the target; anything else is not run and records nothing, never
+/// run here in its place.
+#[test]
+fn a_real_run_on_a_target_is_verified_and_recorded_and_never_falls_back_here() {
+    let bin = env!("CARGO_BIN_EXE_truefit");
+    let via = |dir: &Path| {
+        format!(
+            "#!/bin/sh\necho via >> {}\nexec sh -c \"$1\"\n",
+            dir.join("via.log").display()
+        )
+    };
+    let dir = targeted("target", &[]);
+    std::fs::write(dir.join("via"), via(&dir)).unwrap();
+    Command::new("chmod")
+        .arg("+x")
+        .arg(dir.join("via"))
+        .status()
+        .unwrap();
+    let here = hostname();
+    let repo = "\"github.com/o/r\"";
+    let good = mini(&dir.join("via").display().to_string(), &here, bin, repo);
+    let (code, out) = truefit_targets(&dir, &good, &["contract", "--real", "e", "--on", "mini"]);
+    assert_eq!(code, Some(0), "{out:#}");
+    let record: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join(".truefit/e.json")).unwrap())
+            .unwrap();
+    assert_eq!(record["target"], "mini");
+    assert_eq!(record["cases"], serde_json::json!({"hi": "agree"}));
+    assert!(
+        !record.to_string().contains(&here),
+        "no host name in the repo"
+    );
+    let first = record["digest"].clone();
+    assert_eq!(
+        std::fs::read_to_string(dir.join("via.log")).unwrap(),
+        "via\n"
+    );
+
+    // Each run that is not the one asked for: not run, the record as it was, nothing run here.
+    let bad = |name: &str, targets: String, why: &str| {
+        std::fs::remove_file(dir.join("via.log")).ok();
+        let (code, out) =
+            truefit_targets(&dir, &targets, &["contract", "--real", "e", "--on", "mini"]);
+        assert_eq!(code, Some(1), "{name}: {out:#}");
+        let s = &out["standins"][0];
+        assert_eq!(s["result"], "not run", "{name}: {out:#}");
+        let said = s["why"].as_str().unwrap();
+        assert!(
+            said.starts_with("on target `mini`: ") && said.contains(why),
+            "{name}: {said}"
+        );
+        let now: Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join(".truefit/e.json")).unwrap())
+                .unwrap();
+        assert_eq!(now["digest"], first, "{name}");
+    };
+    let script = |name: &str, body: String| {
+        let path = dir.join(name);
+        std::fs::write(&path, body).unwrap();
+        Command::new("chmod").arg("+x").arg(&path).status().unwrap();
+        path.display().to_string()
+    };
+    let via_path = dir.join("via").display().to_string();
+    bad(
+        "another host answers",
+        mini(&via_path, "elsewhere", bin, repo),
+        "answered from host",
+    );
+    let down = script(
+        "down",
+        "#!/bin/sh\necho 'ssh: connect to host mini port 22: Connection refused' >&2\nexit 255\n"
+            .into(),
+    );
+    bad(
+        "unreachable",
+        mini(&down, &here, bin, repo),
+        "Connection refused",
+    );
+    let hang = script("hang", "#!/bin/sh\nsleep 600\n".into());
+    std::fs::write(
+        dir.join("truefit.toml"),
+        format!("[contract]\nreal_limit = 1\n{BOUND}"),
+    )
+    .unwrap();
+    let start = std::time::Instant::now();
+    bad(
+        "timed out",
+        mini(&hang, &here, bin, repo),
+        "real_limit (1 s)",
+    );
+    assert!(start.elapsed().as_secs_f64() < 5.0, "{:?}", start.elapsed());
+    std::fs::write(dir.join("truefit.toml"), BOUND).unwrap();
+    let older = script(
+        "older",
+        format!(
+            "#!/bin/sh\n{bin} \"$@\" | sed 's/\"by\": \"truefit [^\"]*\"/\"by\": \"truefit 0.0.1\"/'\n"
+        ),
+    );
+    bad(
+        "another truefit",
+        mini(&via_path, &here, &older, repo),
+        "truefit 0.0.1",
+    );
+    let edits = script(
+        "edits",
+        format!("#!/bin/sh\necho '# there' >> tests/standins/fake-echo\nexec {bin} \"$@\"\n"),
+    );
+    bad(
+        "other inputs",
+        mini(&via_path, &here, &edits, repo),
+        "digests differ",
+    );
+    assert!(
+        !std::fs::read_to_string(dir.join("tests/standins/fake-echo"))
+            .unwrap()
+            .contains("there")
+    );
+
+    // The user's file alone names a target and the repos it may run: never the repo.
+    for (targets, said) in [
+        ("".to_string(), "no target `mini`"),
+        (
+            mini(&via_path, &here, bin, "\"github.com/o/other\""),
+            "does not list this repo (github.com/o/r)",
+        ),
+    ] {
+        std::fs::remove_file(dir.join("via.log")).ok();
+        let (code, out) =
+            truefit_targets(&dir, &targets, &["contract", "--real", "e", "--on", "mini"]);
+        assert_eq!(code, Some(2), "{out:#}");
+        assert!(
+            out["error"][0]["fault"].as_str().unwrap().contains(said),
+            "{out:#}"
+        );
+        assert!(!dir.join("via.log").exists(), "nothing ran there");
+    }
+}
+
+/// A contract that names its target is run only there: here, `--real`
+/// alone does not run it and names `--on`; another target's run is no
+/// evidence; `check` holds a record from elsewhere stale; and `next` neither
+/// runs it nor reads its version here, asking for the run on its target.
+#[test]
+fn a_contract_with_a_target_is_run_and_judged_only_as_its_targets() {
+    let bin = env!("CARGO_BIN_EXE_truefit");
+    let dir = targeted("declared", &[]);
+    let via = dir.join("via");
+    std::fs::write(&via, "#!/bin/sh\nexec sh -c \"$1\"\n").unwrap();
+    Command::new("chmod").arg("+x").arg(&via).status().unwrap();
+    let toml = BOUND.replacen(
+        "name = \"e\"\n",
+        "name = \"e\"\ntarget = \"mini\"\nversion = [\"sh\", \"-c\", \"touch version-ran; echo 1.0\"]\n",
+        1,
+    );
+    std::fs::write(dir.join("truefit.toml"), &toml).unwrap();
+    let targets = mini(
+        &via.display().to_string(),
+        &hostname(),
+        bin,
+        "\"github.com/o/r\"",
+    ) + &mini(
+        &via.display().to_string(),
+        &hostname(),
+        bin,
+        "\"github.com/o/r\"",
+    )
+    .replace("mini]", "other]");
+
+    let (code, out) = truefit_targets(&dir, &targets, &["contract", "--real", "e"]);
+    assert_eq!(code, Some(1), "{out:#}");
+    assert!(
+        out["standins"][0]["why"]
+            .as_str()
+            .unwrap()
+            .contains("--on mini"),
+        "{out:#}"
+    );
+    let (code, out) = truefit_targets(
+        &dir,
+        &targets,
+        &["contract", "--real", "e", "--on", "other"],
+    );
+    assert_eq!(code, Some(1), "{out:#}");
+    assert!(
+        out["standins"][0]["why"]
+            .as_str()
+            .unwrap()
+            .contains("its target is `mini`"),
+        "{out:#}"
+    );
+    assert!(!dir.join(".truefit/e.json").exists());
+
+    // A record from no named target, of the same inputs: stale for a contract that names one.
+    let local = toml.replace("target = \"mini\"\n", "");
+    std::fs::write(dir.join("truefit.toml"), &local).unwrap();
+    assert_eq!(truefit_in(&dir, &["contract", "--real", "e"]).0, Some(0));
+    std::fs::write(dir.join("truefit.toml"), &toml).unwrap();
+    let why = stale_in_check(&dir, "e").unwrap();
+    assert_eq!(why, ["it ran on no target, not on its target `mini`"]);
+    std::fs::remove_file(dir.join("version-ran")).unwrap();
+    let (_, next) = truefit_targets(&dir, "", &["next", "--all"]);
+    let task = (next["tasks"].as_array().unwrap().iter())
+        .find(|t| t["kind"] == "stale-contract")
+        .unwrap_or_else(|| panic!("{next:#}"));
+    assert_eq!(task["accept"], "truefit contract --real e --on mini");
+    assert!(
+        task["summary"]
+            .as_str()
+            .unwrap()
+            .contains("only its target `mini` runs it"),
+        "{task:#}"
+    );
+    assert!(
+        !dir.join("version-ran").exists(),
+        "next ran its version command here"
+    );
+
+    let (code, out) = truefit_targets(&dir, &targets, &["contract", "--real", "e", "--on", "mini"]);
+    assert_eq!(code, Some(0), "{out:#}");
+    assert_eq!(stale_in_check(&dir, "e"), None);
+    let record: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join(".truefit/e.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        (&record["target"], &record["version"]),
+        (&"mini".into(), &"1.0".into())
+    );
+}
+
+/// The edges of a run on a target: the targets file read from the user's
+/// config directory, and refused when it is no TOML; a target with no `via`
+/// that is this host, and one that is not; a `via` that cannot start; and a
+/// run there that differs in one case, cannot run another, and finds the
+/// real program of a second contract missing.
+#[test]
+fn a_target_without_via_is_this_host_or_not_run_and_a_run_there_reports_as_one_here() {
+    let bin = env!("CARGO_BIN_EXE_truefit");
+    let dir = targeted("target-edges", &[]);
+    let via = dir.join("via");
+    std::fs::write(&via, "#!/bin/sh\nexec sh -c \"$1\"\n").unwrap();
+    Command::new("chmod").arg("+x").arg(&via).status().unwrap();
+    let config = dir.join("config/truefit");
+    std::fs::create_dir_all(&config).unwrap();
+    // truefit on the PATH, where a target with no `truefit` finds it.
+    let bin_dir = Path::new(bin).parent().unwrap().display().to_string();
+    let path = format!("{bin_dir}:{}", std::env::var("PATH").unwrap());
+    let on = |targets: &str, args: &[&str]| {
+        std::fs::write(config.join("targets.toml"), targets).unwrap();
+        answer(
+            Command::new(bin)
+                .args(args)
+                .current_dir(&dir)
+                .env_remove("TRUEFIT_TARGETS")
+                .env("PATH", path.clone())
+                .env("XDG_CONFIG_HOME", dir.join("config")),
+        )
+    };
+    let real_e = ["contract", "--real", "e", "--on", "mini"];
+    let (code, out) = on("[target.mini\n", &real_e);
+    assert_eq!(code, Some(2), "{out:#}");
+    assert!(
+        out["error"][0]["fault"]
+            .as_str()
+            .unwrap()
+            .contains("targets.toml"),
+        "{out:#}"
+    );
+
+    let repo = "repos = [\"github.com/o/r\"]\n";
+    let here = format!("[target.mini]\nhost = \"{}\"\n{repo}", hostname());
+    let (code, out) = on(&here, &real_e);
+    assert_eq!(code, Some(0), "{out:#}");
+    let record = std::fs::read_to_string(dir.join(".truefit/e.json")).unwrap();
+    assert!(record.contains("\"target\": \"mini\""), "{record}");
+    // A contract naming this host's target runs by `--real` alone.
+    let toml = std::fs::read_to_string(dir.join("truefit.toml")).unwrap();
+    let named = toml.replacen("name = \"e\"\n", "name = \"e\"\ntarget = \"mini\"\n", 1);
+    std::fs::write(dir.join("truefit.toml"), named).unwrap();
+    let (code, out) = on(&here, &["contract", "--real", "e"]);
+    assert_eq!(code, Some(0), "{out:#}");
+    std::fs::write(dir.join("truefit.toml"), toml).unwrap();
+    let (code, out) = on(&here, &["contract", "--real", "--all", "--there"]);
+    assert_eq!(code, Some(2), "an option is no name: {out:#}");
+    let fault = out["error"][0]["fault"].as_str().unwrap();
+    assert!(fault.contains("is not a contract command"), "{out:#}");
+    let (code, out) = on(
+        &format!("[target.mini]\nhost = \"elsewhere\"\n{repo}"),
+        &real_e,
+    );
+    assert_eq!(code, Some(1), "{out:#}");
+    assert!(
+        out["standins"][0]["why"]
+            .as_str()
+            .unwrap()
+            .contains("reached by no `via`"),
+        "{out:#}"
+    );
+    let gone = format!("[target.mini]\nhost = \"x\"\nvia = [\"./no-such-via\"]\n{repo}");
+    let (_, out) = on(&gone, &real_e);
+    assert!(
+        out["standins"][0]["why"]
+            .as_str()
+            .unwrap()
+            .contains("cannot run `./no-such-via`"),
+        "{out:#}"
+    );
+
+    let default = format!(
+        "[target.mini]\nhost = \"{}\"\nvia = [\"{}\"]\n{repo}",
+        hostname(),
+        via.display()
+    );
+    let (code, out) = on(&default, &real_e);
+    assert_eq!(code, Some(0), "truefit found on the PATH there: {out:#}");
+
+    // There, `e` differs in one case and cannot run another; `other`'s real program is missing.
+    let toml = BOUND
+        .replace("[[standin]]\nname = \"other\"", "[[standin.case]]\nname = \"offline\"\nready = [\"false\"]\n\n[[standin]]\nname = \"other\"")
+        .replace("real = [\"echo\"]", "real = [\"truefit-no-such-real\"]");
+    std::fs::write(dir.join("truefit.toml"), toml).unwrap();
+    std::fs::write(
+        dir.join("tests/standins/fake-echo"),
+        "#!/bin/sh\necho other\n",
+    )
+    .unwrap();
+    let remote = format!(
+        "[target.mini]\nhost = \"{}\"\nvia = [\"{}\"]\ntruefit = \"{bin}\"\n{repo}",
+        hostname(),
+        via.display()
+    );
+    let (code, out) = on(&remote, &["contract", "--real", "--on", "mini"]);
+    assert_eq!(code, Some(1), "{out:#}");
+    let e = &out["standins"][0];
+    assert_eq!(e["result"], "fail", "{out:#}");
+    assert_eq!(e["cases"][1]["result"], "not run");
+    let differ: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join(".truefit/e.differ.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        (&differ["differ"], &differ["target"]),
+        (&serde_json::json!({"hi": ["stdout"]}), &"mini".into())
+    );
+    let other = &out["standins"][1];
+    assert_eq!(other["result"], "not run", "{out:#}");
+    assert!(
+        other["why"]
+            .as_str()
+            .unwrap()
+            .contains("`truefit-no-such-real` is not found here"),
+        "{out:#}"
+    );
 }

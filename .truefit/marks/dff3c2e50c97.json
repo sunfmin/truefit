@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "A run that fails, is not run, or runs only some cases leaves the last pass's record as it was.",
+  "source": "docs/adr/0005-a-real-run-is-bound-to-its-contracts-inputs.md:14",
+  "why": "a reason for an option, and a rerun command, describe; the two promises are registered"
+}

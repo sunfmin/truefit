@@ -6,6 +6,7 @@ mod config;
 mod contract;
 mod counterexample;
 mod date;
+mod evidence;
 mod glob;
 mod history;
 mod host;
@@ -17,6 +18,7 @@ mod prose;
 mod sim;
 mod span;
 mod suite;
+mod target;
 mod tlc;
 
 use serde_json::json;
@@ -127,18 +129,26 @@ fn answer(command: Option<&str>) -> Result<String, String> {
     }
 }
 
-/// `truefit contract [--real [<name>]]`, run where the current directory is.
+/// `truefit contract [--real [<name>] [--on <target>]]`, or `truefit
+/// contract --real <name> --there`, run where the current directory is.
 fn contract(rest: &[&str]) -> ExitCode {
     let real = match rest {
         [] => Ok(None),
-        ["--real"] => Ok(Some(None)),
-        ["--real", name] => Ok(Some(Some(*name))),
+        ["--real"] => Ok(Some((None, None, false))),
+        ["--real", "--on", on] => Ok(Some((None, Some(*on), false))),
+        ["--real", name] if !name.starts_with('-') => Ok(Some((Some(*name), None, false))),
+        ["--real", name, "--on", on] if !name.starts_with('-') => {
+            Ok(Some((Some(*name), Some(*on), false)))
+        }
+        ["--real", name, "--there"] if !name.starts_with('-') => {
+            Ok(Some((Some(*name), None, true)))
+        }
         _ => Err(vec![fault(
             format!(
                 "`truefit contract {}` is not a contract command",
                 rest.join(" ")
             ),
-            "run `truefit contract` or `truefit contract --real [<name>]`",
+            "run `truefit contract` or `truefit contract --real [<name>] [--on <target>]`",
         )]),
     };
     let root = std::env::current_dir().unwrap_or_default();

@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "To rerun it: `cp -R testdata/plutil \"$d\" && cd \"$d\" && for i in 1 2 3 4 5 6; do /usr/bin/time -p <truefit> check >/dev/null; done`. The tests `a_real_run_is_stale_once_any_input_of_its_contract_changes_and_only_then`, `a_rerun_records_the_same_and_a_differing_one_keeps_no_output`, `a_missing_input_a_case_not_run_and_an_input_changed_mid_run_record_nothing` and `a_record_without_a_digest_is_stale_until_run_again` hold it.",
+  "source": "docs/adr/0005-a-real-run-is-bound-to-its-contracts-inputs.md:21",
+  "why": "a reason for an option, and a rerun command, describe; the two promises are registered"
+}

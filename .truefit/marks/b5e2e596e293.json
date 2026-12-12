@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "Records keep which parts differ, never what either side printed.",
+  "source": "docs/adr/0005-a-real-run-is-bound-to-its-contracts-inputs.md:15",
+  "why": "a reason for an option, and a rerun command, describe; the two promises are registered"
+}
