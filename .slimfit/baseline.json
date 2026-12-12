@@ -301,6 +301,12 @@
       "test": "truefit::cli::a_real_program_not_ready_is_not_run_and_needs_defaults_to_path",
       "hash": "6b8c8df607ab1003",
       "reason": "The only test asserting needs defaults to '`echo` on PATH' for a not-ready real program; the target test runs other code with no such assertion"
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::suite::tests::a_failed_listing_says_its_exit_code_and_the_end_of_its_stderr",
+      "hash": "8da8e0222c6c97f2",
+      "reason": "Asserts the exact failure message for four listings (exit with stderr, blank stderr, a signal, a 25-line stderr cut to its last 20); the CLI test never fails a listing"
     }
   ],
   "kept_files": [
