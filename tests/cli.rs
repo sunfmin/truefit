@@ -4808,6 +4808,9 @@ fn a_target_without_via_is_this_host_or_not_run_and_a_run_there_reports_as_one_h
     Command::new("chmod").arg("+x").arg(&via).status().unwrap();
     let config = dir.join("config/truefit");
     std::fs::create_dir_all(&config).unwrap();
+    // truefit on the PATH, where a target with no `truefit` finds it.
+    let bin_dir = Path::new(bin).parent().unwrap().display().to_string();
+    let path = format!("{bin_dir}:{}", std::env::var("PATH").unwrap());
     let on = |targets: &str, args: &[&str]| {
         std::fs::write(config.join("targets.toml"), targets).unwrap();
         answer(
@@ -4815,6 +4818,7 @@ fn a_target_without_via_is_this_host_or_not_run_and_a_run_there_reports_as_one_h
                 .args(args)
                 .current_dir(&dir)
                 .env_remove("TRUEFIT_TARGETS")
+                .env("PATH", path.clone())
                 .env("XDG_CONFIG_HOME", dir.join("config")),
         )
     };
@@ -4835,6 +4839,15 @@ fn a_target_without_via_is_this_host_or_not_run_and_a_run_there_reports_as_one_h
     assert_eq!(code, Some(0), "{out:#}");
     let record = std::fs::read_to_string(dir.join(".truefit/e.json")).unwrap();
     assert!(record.contains("\"target\": \"mini\""), "{record}");
+    // A contract naming this host's target runs by `--real` alone.
+    let toml = std::fs::read_to_string(dir.join("truefit.toml")).unwrap();
+    let named = toml.replacen("name = \"e\"\n", "name = \"e\"\ntarget = \"mini\"\n", 1);
+    std::fs::write(dir.join("truefit.toml"), named).unwrap();
+    let (code, out) = on(&here, &["contract", "--real", "e"]);
+    assert_eq!(code, Some(0), "{out:#}");
+    std::fs::write(dir.join("truefit.toml"), toml).unwrap();
+    let (code, out) = on(&here, &["contract", "--real", "--all", "--there"]);
+    assert_eq!(code, Some(2), "an option is no name: {out:#}");
     let (code, out) = on(
         &format!("[target.mini]\nhost = \"elsewhere\"\n{repo}"),
         &real_e,
@@ -4856,6 +4869,14 @@ fn a_target_without_via_is_this_host_or_not_run_and_a_run_there_reports_as_one_h
             .contains("cannot run `./no-such-via`"),
         "{out:#}"
     );
+
+    let default = format!(
+        "[target.mini]\nhost = \"{}\"\nvia = [\"{}\"]\n{repo}",
+        hostname(),
+        via.display()
+    );
+    let (code, out) = on(&default, &real_e);
+    assert_eq!(code, Some(0), "truefit found on the PATH there: {out:#}");
 
     // There, `e` differs in one case and cannot run another; `other`'s real program is missing.
     let toml = BOUND
