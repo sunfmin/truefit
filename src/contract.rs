@@ -341,9 +341,7 @@ fn real_run(
     let at = deadline.map(|(at, _)| at);
     let mut ok = true;
     let mut cases = Vec::new();
-    let mut differing = Vec::new();
     let mut unrun = Vec::new();
-    let mut blocked = Vec::new();
     for c in &s.case {
         if let Err(why) = ready(root, &c.ready, limit) {
             let needs = if c.needs.is_empty() {
@@ -352,7 +350,6 @@ fn real_run(
                 c.needs.clone()
             };
             cases.push(json!({"case": c.name, "result": "not run", "why": why, "needs": needs}));
-            blocked.push(format!("case {} needs {needs}", c.name));
             unrun.push(needs);
             continue;
         }
@@ -374,16 +371,12 @@ fn real_run(
                 if differ.is_empty() {
                     json!({"case": c.name, "result": "agree"})
                 } else {
-                    let case = json!({"case": c.name, "result": "differ", "differ": differ, "standin": a, "real": b});
-                    differing.push(case.clone());
-                    case
+                    json!({"case": c.name, "result": "differ", "differ": differ, "standin": a, "real": b})
                 }
             }
             (a, b) => {
                 ok = false;
                 let (a, b) = (a.err(), b.err());
-                let errs: Vec<&str> = a.iter().chain(&b).map(String::as_str).collect();
-                blocked.push(format!("case {} cannot run: {}", c.name, errs.join("; ")));
                 json!({"case": c.name, "result": "cannot run", "standin": a, "real": b})
             }
         };
@@ -396,11 +389,7 @@ fn real_run(
         report["result"] = "not run".into();
         report["needs"] = unrun.join("; ").into();
     }
-    Ok(Run {
-        report,
-        differing,
-        blocked,
-    })
+    Ok(Run::of(report))
 }
 
 /// The report of `s`'s real run not run, for `why`, with what it `needs`.
@@ -433,34 +422,11 @@ fn there(
     if let Some(why) = t.refuse(&report, &now.digest) {
         return Err(not_there(why));
     }
-    let cases = report["cases"].as_array().cloned().unwrap_or_default();
-    if cases.is_empty() {
+    if report["cases"].is_null() {
         return Err(not_there(report["why"].as_str().unwrap_or("").into()));
     }
-    let differing = cases
-        .iter()
-        .filter(|c| c["result"] == "differ")
-        .cloned()
-        .collect();
-    let blocked = (cases.iter())
-        .filter(|c| c["result"] == "not run" || c["result"] == "cannot run")
-        .map(|c| {
-            format!(
-                "case {} {}",
-                c["case"].as_str().unwrap_or(""),
-                c["result"].as_str().unwrap_or("")
-            )
-        })
-        .collect();
     let version = Ok(report["there"]["version"].as_str().map(String::from));
-    Ok((
-        Run {
-            report,
-            differing,
-            blocked,
-        },
-        version,
-    ))
+    Ok((Run::of(report), version))
 }
 
 /// A real run that ran: its report (`result` pass, fail or not run, and its
@@ -469,6 +435,53 @@ struct Run {
     report: Value,
     differing: Vec<Value>,
     blocked: Vec<String>,
+}
+
+impl Run {
+    /// The run its report tells of, here or on a target.
+    fn of(report: Value) -> Run {
+        let cases = report["cases"].as_array().cloned().unwrap_or_default();
+        let differing = cases
+            .iter()
+            .filter(|c| c["result"] == "differ")
+            .cloned()
+            .collect();
+        let blocked =
+            (cases.iter()).filter(|c| c["result"] == "not run" || c["result"] == "cannot run");
+        let blocked = blocked.map(|c| {
+            let how = if c["result"] == "not run" {
+                "needs"
+            } else {
+                "cannot run:"
+            };
+            let said: Vec<&str> = [&c["needs"], &c["standin"], &c["real"]]
+                .iter()
+                .filter_map(|v| v.as_str())
+                .collect();
+            format!(
+                "case {} {how} {}",
+                c["case"].as_str().unwrap_or(""),
+                said.join("; ")
+            )
+        });
+        let blocked = blocked.collect();
+        Run {
+            report,
+            differing,
+            blocked,
+        }
+    }
+}
+
+/// Each differing case's name, and the parts of it that differ.
+fn parts(differing: &[Value]) -> Value {
+    let parts = differing.iter().map(|c| {
+        (
+            c["case"].as_str().unwrap_or("").to_string(),
+            c["differ"].clone(),
+        )
+    });
+    Value::Object(parts.collect())
 }
 
 /// Where a real run runs: here (on the contract's `target` only when it is
@@ -583,13 +596,7 @@ fn check_real(root: &Path, s: &Standin, settings: &Settings, how: &Real) -> Valu
         }
     } else {
         let mut cases = record.clone();
-        let parts = differing.iter().map(|c| {
-            (
-                c["case"].as_str().unwrap_or("").to_string(),
-                c["differ"].clone(),
-            )
-        });
-        cases["differ"] = Value::Object(parts.collect());
+        cases["differ"] = parts(&differing);
         write(root, &differ, &cases)
     }
     .map_err(|e| format!("cannot write {differ}: {e}"));
@@ -652,15 +659,24 @@ impl Standin {
         Ok(Inputs::bind(root, &declared, &paths))
     }
 
-    /// Why its last passing real run no longer holds here (`evidence::stale`);
+    /// Its last passing real run's record, or null: none.
+    pub fn record(&self, root: &Path) -> Value {
+        read(root, &record_file(&self.name))
+    }
+
+    /// Why `record` no longer holds for its inputs `now` (`evidence::stale`);
     /// `installed` is its version command's answer, when it was run.
-    pub fn stale(&self, root: &Path, settings: &Settings, installed: Option<&str>) -> Vec<String> {
+    pub fn stale(
+        &self,
+        record: &Value,
+        now: &Result<Inputs, String>,
+        settings: &Settings,
+        installed: Option<&str>,
+    ) -> Vec<String> {
         let today = date::days(&date::today()).unwrap_or(0);
-        let record = read(root, &record_file(&self.name));
-        let now = self.inputs(root, settings);
         evidence::stale(
-            &record,
-            &now,
+            record,
+            now,
             self.target.as_deref(),
             installed,
             today,
@@ -866,7 +882,8 @@ pub fn tasks(root: &Path, config: &Config) -> (Vec<Value>, Vec<String>) {
         });
         let fresh_days = config.contract.fresh_days;
         let record = read(root, &record_file(&s.name));
-        let mut why = s.stale(root, &config.contract, installed.as_deref());
+        let now = s.inputs(root, &config.contract);
+        let mut why = s.stale(&record, &now, &config.contract, installed.as_deref());
         // The last real run's differing cases, unless a real run here is newer.
         let mut differ = read(root, &differ_file(&s.name));
         if let Some(t) = elsewhere.filter(|_| !why.is_empty()) {
@@ -892,13 +909,7 @@ pub fn tasks(root: &Path, config: &Config) -> (Vec<Value>, Vec<String>) {
                 }
                 Ok(run) if !run.differing.is_empty() => {
                     why.clear();
-                    let parts = (run.differing.iter()).map(|c| {
-                        (
-                            c["case"].as_str().unwrap_or("").to_string(),
-                            c["differ"].clone(),
-                        )
-                    });
-                    differ = json!({"date": date::today(), "version": installed, "differ": Value::Object(parts.collect()), "answers": run.differing});
+                    differ = json!({"date": date::today(), "version": installed, "differ": parts(&run.differing), "answers": run.differing});
                 }
                 Ok(run) => why.push(format!(
                     "its real run here could not run every case: {}",

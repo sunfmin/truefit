@@ -55,7 +55,8 @@ pub fn run(root: &Path) -> Result<(Value, bool), Vec<Value>> {
     for s in &config.standin {
         let report = contract::check_standin(root, s, &config.contract);
         let (program, _) = s.programs(root, globs);
-        if let Err(why) = s.inputs(root, &config.contract) {
+        let now = s.inputs(root, &config.contract);
+        if let Err(why) = &now {
             failing.push(item(
                 "missing-input",
                 format!("stand-in `{}`: {why}", s.name),
@@ -64,7 +65,7 @@ pub fn run(root: &Path) -> Result<(Value, bool), Vec<Value>> {
             ));
         }
         // The judgment `next` makes, but for the installed version: that is read by running it.
-        match s.stale(root, &config.contract, None) {
+        match s.stale(&s.record(root), &now, &config.contract, None) {
             why if why.is_empty() => fresh.push(s.name.clone()),
             why => stale.push(json!({"name": s.name, "why": why, "accept": s.accept()})),
         }
