@@ -4960,24 +4960,37 @@ fault = "down"
     }
 }
 
-/// A stand-in under Swift's `Tests/` is found there on any disk and is one
-/// stand-in whichever case `run` names it by, as the disk compares paths.
+/// A stand-in under Swift's `Tests/` is found there on any disk, named as
+/// the disk spells it, and is one stand-in whichever case `run` names it
+/// by, as the disk compares paths.
 #[test]
 fn a_stand_in_under_swift_tests_is_found_and_covered_whichever_case_names_it() {
-    let files = [
-        ("Tests/standins/demo", STANDIN, true),
-        ("README.md", "It never loses a job.\n", false),
-    ];
-    let dir = project("swift-tests", &files, None);
-    // On a case-insensitive disk (a Mac's) `tests/` reaches `Tests/` too.
-    let mut runs = vec!["Tests/standins/demo"];
-    if dir.join("tests/standins/demo").is_file() {
-        runs.push("tests/standins/demo");
-    }
-    for run in runs {
+    let readme = ("README.md", "It never loses a job.\n", false);
+    let case = |name: &str, at: &'static str, run: &str, contract: &str| {
         let toml = CHECKED.replace("tests/standins/demo\"]", &format!("{run}\"]"));
-        std::fs::write(dir.join("truefit.toml"), toml).unwrap();
-        let (code, out) = truefit_in(&dir, &["check"]);
+        let dir = project(name, &[(at, STANDIN, true), readme], None);
+        std::fs::write(dir.join("truefit.toml"), format!("{contract}{toml}")).unwrap();
+        (
+            dir.join(run.to_lowercase()).is_file(),
+            truefit_in(&dir, &["check"]),
+        )
+    };
+    // On a case-insensitive disk (a Mac's) `tests/` reaches `Tests/` too,
+    // and `tools/fakes/` the declared `Tools/Fakes`, which no path spells so.
+    let (insensitive, _) = case(
+        "swift-probe",
+        "Tests/standins/demo",
+        "tests/standins/demo",
+        "",
+    );
+    let mut runs = vec![("Tests/standins/demo", "Tests/standins/demo", "")];
+    if insensitive {
+        runs.push(("Tests/standins/demo", "tests/standins/demo", ""));
+        let declared = "[contract]\nstandins = [\"Tools/Fakes\"]\n";
+        runs.push(("Tools/Fakes/demo", "tools/fakes/demo", declared));
+    }
+    for (at, run, contract) in runs {
+        let (_, (code, out)) = case("swift-tests", at, run, contract);
         assert_eq!(code, Some(0), "{run}: {out:#}");
         let s = &out["standins"];
         assert_eq!(
@@ -4986,4 +4999,18 @@ fn a_stand_in_under_swift_tests_is_found_and_covered_whichever_case_names_it() {
             "{run}: {out:#}"
         );
     }
+    // A stand-in no contract names is reported once, as git tracks it.
+    let files = [
+        ("Tests/standins/demo", STANDIN, true),
+        ("Tests/standins/other", STANDIN, true),
+        readme,
+    ];
+    let toml = CHECKED.replace("\"tests/", "\"Tests/");
+    let dir = project("swift-other", &files, Some(&toml));
+    let (_, out) = truefit_in(&dir, &["check"]);
+    assert_eq!(
+        out["standins"]["unregistered"],
+        serde_json::json!(["Tests/standins/other"]),
+        "{out:#}"
+    );
 }
