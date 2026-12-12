@@ -1,10 +1,8 @@
 # truefit's own ties. Its tests drive no program of their own through a
 # stand-in: the stand-ins under testdata/ are samples, each declared by the
 # truefit.toml beside it, which the tests run there. A stand-in truefit's own
-# tests come to need lives in tests/fake-*, and needs a [[standin]] here.
-
-[contract]
-standins = ["tests/fake-*"]
+# tests come to need lives in tests/standins/, where `truefit check` looks
+# by default, and needs a [[standin]] here.
 
 # truefit's own promises (truefit#24), each kept by the tests its check names:
 # cargo's, and the shell tests packaging/*-test.sh that gate.sh runs.

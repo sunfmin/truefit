@@ -1,6 +1,7 @@
 //! truefit: keeps a system's tests and models true to the real system.
 //! `truefit --help` is the manual, and its only copy.
 
+mod check;
 mod config;
 mod contract;
 mod counterexample;
@@ -68,6 +69,17 @@ fn main() -> ExitCode {
         };
         let root = std::env::current_dir().unwrap_or_default();
         return print(marks.and_then(|m| promise::run(&root, m, why)));
+    }
+    if let ["check", rest @ ..] = args.as_slice() {
+        let root = std::env::current_dir().unwrap_or_default();
+        return print(if rest.is_empty() {
+            check::run(&root)
+        } else {
+            Err(vec![fault(
+                format!("`truefit check {}` is not a check command", rest.join(" ")),
+                "run `truefit check`",
+            )])
+        });
     }
     if let ["next", rest @ ..] = args.as_slice() {
         let all = match rest {

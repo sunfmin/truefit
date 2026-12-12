@@ -38,9 +38,13 @@ impl Default for Settings {
 }
 
 impl Settings {
-    /// `standins`, none when it is not declared.
-    pub fn globs(&self) -> &[String] {
-        self.standins.as_deref().unwrap_or_default()
+    /// Every path stand-ins are looked for under: `standins`, then each of
+    /// [`DEFAULT_STANDINS`] it does not name.
+    pub fn globs(&self) -> Vec<String> {
+        let declared = self.standins.as_deref().unwrap_or_default();
+        let defaults = DEFAULT_STANDINS.iter().map(|g| g.to_string());
+        let defaults = defaults.filter(|g| !declared.contains(g));
+        declared.iter().cloned().chain(defaults).collect()
     }
 }
 
@@ -197,7 +201,7 @@ fn nothing_declared(settings: &Settings) -> String {
     );
     if settings.standins.is_none() {
         next.push_str(
-            "; with no [contract] standins, stand-ins without a contract are not looked for",
+            "; with no [contract] standins, `truefit check` looks for stand-ins without a contract only in its default places",
         );
     }
     next
@@ -273,9 +277,11 @@ pub fn faults(standins: &[Standin]) -> Vec<Value> {
     faults
 }
 
-fn check_standin(root: &Path, s: &Standin, settings: &Settings) -> Value {
+/// Runs every case of `s` against the stand-in alone: its report, `result`
+/// pass or fail (a case it cannot run).
+pub fn check_standin(root: &Path, s: &Standin, settings: &Settings) -> Value {
     let rules = &s.rules();
-    let (at, program, _) = s.places(root, settings.globs());
+    let (at, program, _) = s.places(root, &settings.globs());
     let standin = Some((&*program, &*s.fault_env));
     let mut ok = true;
     let cases: Vec<Value> = s
@@ -317,7 +323,7 @@ fn real_run(
     }
     ready(root, &s.ready, limit).map_err(not_run)?;
     let rules = &s.rules();
-    let (run_at, program, real_at) = s.places(root, settings.globs());
+    let (run_at, program, real_at) = s.places(root, &settings.globs());
     let standin = Some((&*program, &*s.fault_env));
     let at = deadline.map(|(at, _)| at);
     let mut ok = true;
@@ -501,37 +507,123 @@ impl Standin {
     }
 }
 
-/// The tasks the stand-ins in `config` call for (`truefit next`): one found
-/// under `[contract] standins` without a contract, a stale contract, no
-/// fault declared, a case answering unlike the real program; with notes on
-/// what could not be looked at.
-pub fn tasks(root: &Path, config: &Config) -> (Vec<Value>, Vec<String>) {
-    let globs = config.contract.globs();
-    let mut notes = Vec::new();
-    let mut tasks = Vec::new();
-    match &config.contract.standins {
-        None => notes.push(format!(
-            "no `[contract] standins` in {}: stand-ins without a contract are not looked for; list where the repo's stand-ins live",
-            CONFIG
-        )),
-        Some(globs) => {
-            let declared: Vec<PathBuf> = config
-                .standin
-                .iter()
-                .filter_map(|s| find(root, &s.programs(root, globs).0)?.canonicalize().ok())
-                .collect();
-            let mut found = Vec::new();
-            for glob in globs {
-                for path in crate::glob::expand(root, glob) {
-                    let real = root.join(&path).canonicalize().ok();
-                    if !real.is_some_and(|r| declared.contains(&r)) && !found.contains(&path) {
-                        tasks.push(no_contract(&path, glob));
-                        found.push(path);
-                    }
-                }
+/// Where stand-ins are looked for in every repo, beside `[contract]
+/// standins`: the place the generators (agent-cli, tide-cli, agent-xcode)
+/// put a new one, `tests/standins/`, and the places repos already use, at
+/// the root and in each crate of a workspace.
+pub const DEFAULT_STANDINS: [&str; 8] = [
+    "tests/standins",
+    "tests/fake",
+    "tests/fakes",
+    "tests/fake-*",
+    "crates/*/tests/standins",
+    "crates/*/tests/fake",
+    "crates/*/tests/fakes",
+    "crates/*/tests/fake-*",
+];
+
+/// What the stand-in paths hold, against what `[[standin]]`s declare.
+pub struct Survey {
+    /// Every path looked under: `[contract] standins`, then the defaults.
+    pub looked: Vec<String>,
+    /// Each stand-in found there, with the path that found it.
+    pub found: Vec<(String, String)>,
+    /// Of `found`, those no `[[standin]]`'s `run` names.
+    pub unregistered: Vec<(String, String)>,
+    /// Each declared path that holds no file: a typo hides what it meant.
+    pub empty: Vec<String>,
+    /// Each declared stand-in, by name, whose file no path looked under
+    /// covers, with that file: its new siblings would go unseen.
+    pub outside: Vec<(String, String)>,
+}
+
+/// Looks for the repo's stand-ins: under `[contract] standins` and
+/// [`DEFAULT_STANDINS`], each program there (executable, a `#!` line, or a
+/// script's source by its extension; a data fixture is none), and which of
+/// them a `[[standin]]` names in its `run`, wrapper and all.
+pub fn survey(root: &Path, config: &Config) -> Survey {
+    let looked = config.contract.globs();
+    let canon = |w: &str| find(root, w)?.canonicalize().ok();
+    let named: Vec<PathBuf> = (config.standin.iter())
+        .flat_map(|s| {
+            let words = s.run.iter().filter(|w| w.contains('/')).cloned();
+            words.chain([s.programs(root, &looked).0])
+        })
+        .filter_map(|w| canon(&w))
+        .collect();
+    let mut found: Vec<(String, String)> = Vec::new();
+    for glob in &looked {
+        for path in crate::glob::expand(root, glob) {
+            if program(&root.join(&path)) && !found.iter().any(|(p, _)| *p == path) {
+                found.push((path, glob.clone()));
             }
         }
     }
+    let unregistered = (found.iter())
+        .filter(|(p, _)| {
+            !root
+                .join(p)
+                .canonicalize()
+                .ok()
+                .is_some_and(|c| named.contains(&c))
+        })
+        .cloned()
+        .collect();
+    let declared = config.contract.standins.as_deref().unwrap_or_default();
+    let empty = (declared.iter())
+        .filter(|g| crate::glob::expand(root, g).is_empty())
+        .cloned()
+        .collect();
+    let bare = |p: &str| p.trim_start_matches("./").to_string();
+    let outside = (config.standin.iter())
+        .map(|s| (s.name.clone(), bare(&s.programs(root, &looked).0)))
+        .filter(|(_, p)| !looked.iter().any(|g| crate::glob::covers(&bare(g), p)))
+        .collect();
+    Survey {
+        looked,
+        found,
+        unregistered,
+        empty,
+        outside,
+    }
+}
+
+/// Whether the file at `path` is a program: executable, opening with a
+/// `#!` line, or a script's source a wrapper runs (by its extension).
+fn program(path: &Path) -> bool {
+    use std::io::Read;
+    use std::os::unix::fs::PermissionsExt;
+    const SCRIPTS: [&str; 12] = [
+        "sh", "bash", "zsh", "py", "rb", "pl", "js", "mjs", "ts", "swift", "rs", "go",
+    ];
+    let executable = std::fs::metadata(path).is_ok_and(|m| m.permissions().mode() & 0o111 != 0);
+    let mut head = [0u8; 2];
+    let shebang = std::fs::File::open(path)
+        .and_then(|mut f| f.read_exact(&mut head))
+        .is_ok()
+        && &head == b"#!";
+    let script = path
+        .extension()
+        .is_some_and(|e| SCRIPTS.iter().any(|s| e == *s));
+    executable || shebang || script
+}
+
+/// The tasks the stand-ins in `config` call for (`truefit next`): one found
+/// under the stand-in paths without a contract, a stale contract, no fault
+/// declared, a case answering unlike the real program; with notes on what
+/// could not be looked at.
+pub fn tasks(root: &Path, config: &Config) -> (Vec<Value>, Vec<String>) {
+    let globs = &config.contract.globs();
+    let mut notes = Vec::new();
+    if config.contract.standins.is_none() {
+        notes.push(format!(
+            "no `[contract] standins` in {CONFIG}: stand-ins are looked for only in the default places ({}); list where else the repo's stand-ins live",
+            DEFAULT_STANDINS.join(", ")
+        ));
+    }
+    let mut tasks: Vec<Value> = (survey(root, config).unregistered.iter())
+        .map(|(path, glob)| no_contract(path, glob))
+        .collect();
     let today = date::days(&date::today()).unwrap_or(0);
     for s in &config.standin {
         let (program, real) = s.programs(root, globs);

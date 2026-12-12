@@ -35,7 +35,22 @@ pub fn load(root: &Path) -> Result<Config, Vec<Value>> {
             format!("run truefit where {CONFIG} is, or write one (`truefit --help`)"),
         )]
     })?;
-    let config: Config = toml::from_str(&text).map_err(|e| {
+    parse(&text)
+}
+
+/// As [`load`], but a repo without truefit.toml declares nothing: what
+/// `truefit check` reads, so that removing the file hides nothing from it.
+pub fn load_or_empty(root: &Path) -> Result<Config, Vec<Value>> {
+    if root.join(CONFIG).exists() {
+        load(root)
+    } else {
+        parse("")
+    }
+}
+
+/// `text` as truefit.toml, every part of it checked.
+fn parse(text: &str) -> Result<Config, Vec<Value>> {
+    let config: Config = toml::from_str(text).map_err(|e| {
         vec![fault(
             format!("{CONFIG}: {}", e.message()),
             format!("correct {CONFIG} as `truefit --help` declares it"),

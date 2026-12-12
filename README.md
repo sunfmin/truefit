@@ -21,7 +21,7 @@ signed and notarized (ADR 0003).
 
 ## Develop
 
-- `./gate.sh`: fmt, clippy, the tests through `slimfit check`, and the release
+- `./gate.sh`: fmt, clippy, the tests through `slimfit check`, `truefit check`, and the release
   script as far as it goes without publishing (`packaging/release.sh dry`).
 - A release is cut by factorium (`[cut]` in `factorium.toml`):
   `packaging/release.sh cut vX.Y.Z` builds it, pushes the tag and runs

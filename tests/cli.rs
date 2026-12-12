@@ -339,7 +339,7 @@ fault = "other"
 
 /// With no stand-in declared the step passes, so a gate keeps it for the
 /// first one, and says it checked nothing; without `[contract] standins`, also
-/// that unlisted stand-ins are not looked for.
+/// that `check` looks only in its default places.
 #[test]
 fn no_stand_in_declared_passes_and_says_it_checked_nothing() {
     for (name, toml, unlisted) in [
@@ -357,7 +357,7 @@ fn no_stand_in_declared_passes_and_says_it_checked_nothing() {
         let next = out["next"].as_str().unwrap();
         assert!(next.starts_with("no stand-in is declared"), "{next}");
         assert!(next.contains("checks nothing"), "{next}");
-        assert_eq!(next.contains("not looked for"), unlisted, "{next}");
+        assert_eq!(next.contains("default places"), unlisted, "{next}");
     }
     let (code, out) = truefit_in(&sample("plutil", "checked"), &["contract"]);
     assert_eq!(code, Some(0), "{out:#}");
@@ -3891,4 +3891,277 @@ fn marks_on_two_branches_merge_without_conflict_and_the_old_file_is_read_then_mo
         e["fix"].as_str().unwrap().contains(".truefit/marks/ now"),
         "{out:#}"
     );
+}
+
+/// A fresh project: each file (path, text, executable), and truefit.toml
+/// unless None.
+fn project(name: &str, files: &[(&str, &str, bool)], toml: Option<&str>) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("truefit-test-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    for (path, text, exec) in files {
+        let file = dir.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, text).unwrap();
+        let mode = if *exec { 0o755 } else { 0o644 };
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+    if let Some(toml) = toml {
+        std::fs::write(dir.join("truefit.toml"), toml).unwrap();
+    }
+    dir
+}
+
+/// A file of a project: its path, its text, whether it is executable.
+type File<'a> = (&'a str, &'a str, bool);
+
+/// A project `truefit check` is run in: its name, its files, its
+/// truefit.toml (None: none), the exit expected and the kinds failing.
+type Checked<'a> = (&'a str, Vec<File<'a>>, Option<String>, i32, &'a [&'a str]);
+
+/// A stand-in that answers `down` when TRUEFIT_FAULT names it.
+const STANDIN: &str =
+    "#!/bin/sh\n[ \"$TRUEFIT_FAULT\" = down ] && { echo down >&2; exit 1; }\necho ok\n";
+
+/// A project `truefit check` passes: one stand-in beside a data fixture,
+/// with its contract and fault, and one promise its test keeps.
+const CHECKED: &str = r#"[promises]
+tests = "echo keeps_jobs"
+
+[[promise]]
+name = "keeps-jobs"
+says = "It never loses a job."
+source = "README.md:1"
+check = ["test keeps_jobs"]
+
+[[standin]]
+name = "demo"
+run = ["tests/standins/demo"]
+real = ["truefit-no-such-real-demo"]
+faults = ["down"]
+
+[[standin.case]]
+name = "hello"
+
+[[standin.case]]
+name = "down"
+fault = "down"
+"#;
+
+/// `truefit check` passes a project only when every stand-in found has a
+/// contract whose cases run and that declares its faults, and every promise
+/// is registered, checked and named; each way of falling short fails it
+/// with its own kind, and deleting the declarations hides nothing.
+#[test]
+fn check_fails_each_tie_left_out_and_passes_once_all_are_kept() {
+    let base: &[(&str, &str, bool)] = &[
+        ("tests/standins/demo", STANDIN, true),
+        ("tests/standins/state.json", "{\"jobs\": []}\n", false),
+        ("README.md", "It never loses a job.\n", false),
+    ];
+    let with = |more: &[(&'static str, &'static str, bool)]| -> Vec<(&str, &str, bool)> {
+        base.iter().chain(more).copied().collect()
+    };
+    let wrap = "#!/bin/sh\nd=$(dirname \"$0\"); p=$1; shift; exec \"$d/fake/$p\" \"$@\"\n";
+    let wrapped = r#"[[standin]]
+name = "a"
+run = ["tests/wrap", "a"]
+real = ["truefit-no-such-real-a"]
+faults = ["down"]
+[[standin.case]]
+name = "hello"
+[[standin.case]]
+name = "down"
+fault = "down"
+"#;
+    let cases: Vec<Checked> = vec![
+        ("empty", vec![], Some(String::new()), 0, &[]),
+        ("checked", with(&[]), Some(CHECKED.into()), 0, &[]),
+        // Removing truefit.toml, or its declarations, hides no stand-in.
+        (
+            "no-config",
+            with(&[]),
+            None,
+            1,
+            &["no-contract", "unmarked-candidate"],
+        ),
+        (
+            "unregistered",
+            with(&[("tests/standins/other", STANDIN, true)]),
+            Some(CHECKED.into()),
+            1,
+            &["no-contract"],
+        ),
+        (
+            "wrapper",
+            vec![
+                ("tests/wrap", wrap, true),
+                ("tests/fake/a", STANDIN, true),
+                ("tests/fake/b", STANDIN, true),
+            ],
+            Some(format!(
+                "{wrapped}{}",
+                wrapped.replace("\"a\"", "\"b\"").replace("-a\"", "-b\"")
+            )),
+            0,
+            &[],
+        ),
+        (
+            "bad-path",
+            with(&[("tools/demo", STANDIN, true)]),
+            Some(format!(
+                "[contract]\nstandins = [\"tests/stand-ins/*\"]\n{}",
+                CHECKED.replace("tests/standins/demo\"]", "tools/demo\"]")
+            )),
+            1,
+            &["no-contract", "empty-path", "outside-paths"],
+        ),
+        (
+            "case-fails",
+            vec![("tests/standins/demo", STANDIN, false), base[2]],
+            Some(CHECKED.into()),
+            1,
+            &["failing-case"],
+        ),
+        (
+            "no-faults",
+            with(&[]),
+            Some(
+                CHECKED
+                    .replace("faults = [\"down\"]\n", "")
+                    .replace("fault = \"down\"\n", ""),
+            ),
+            1,
+            &["standin-without-faults"],
+        ),
+        (
+            "unmarked",
+            with(&[("SPEC.md", "Each job runs at most once.\n", false)]),
+            Some(CHECKED.into()),
+            1,
+            &["unmarked-candidate"],
+        ),
+        (
+            "renamed",
+            with(&[]),
+            Some(CHECKED.replace("echo keeps_jobs", "echo keeps_jobs_v2")),
+            1,
+            &["unchecked-promise"],
+        ),
+        (
+            "unnamed",
+            with(&[]),
+            Some(CHECKED.replace("test keeps_jobs\"", "test\"")),
+            1,
+            &["unnamed-promise"],
+        ),
+        (
+            "no-source",
+            with(&[]),
+            Some(CHECKED.replace("README.md:1", "GONE.md:1")),
+            1,
+            &["missing-source"],
+        ),
+        (
+            "lister-fails",
+            with(&[]),
+            Some(CHECKED.replace("echo keeps_jobs", "exit 3")),
+            2,
+            &[],
+        ),
+        (
+            "fault-without-case",
+            with(&[]),
+            Some(CHECKED.replace("fault = \"down\"\n", "")),
+            2,
+            &[],
+        ),
+    ];
+    for (name, files, toml, exit, kinds) in cases {
+        let dir = project(&format!("check-{name}"), &files, toml.as_deref());
+        let (code, out) = truefit_in(&dir, &["check"]);
+        assert_eq!(code, Some(exit), "{name}: {out:#}");
+        if exit == 2 {
+            assert!(out["error"][0]["fix"].is_string(), "{name}: {out:#}");
+            continue;
+        }
+        let failing = out["failing"].as_array().unwrap();
+        let got: Vec<&str> = failing
+            .iter()
+            .map(|f| f["kind"].as_str().unwrap())
+            .collect();
+        assert_eq!(got, kinds, "{name}: {out:#}");
+        for f in failing {
+            assert!(
+                f["fix"].is_string() && f["files"].is_array(),
+                "{name}: {f:#}"
+            );
+        }
+        // A data fixture beside the stand-ins is never one.
+        assert!(!out.to_string().contains("state.json"), "{name}: {out:#}");
+    }
+    let (_, out) = truefit_in(&project("check-empty", &[], Some("")), &["check"]);
+    assert!(
+        out["next"]
+            .as_str()
+            .unwrap()
+            .starts_with("nothing to check"),
+        "{out:#}"
+    );
+    let (_, out) = truefit_in(&project("check-no-config", base, None), &["check"]);
+    assert_eq!(
+        out["standins"]["unregistered"],
+        serde_json::json!(["tests/standins/demo"])
+    );
+    assert!(
+        out["next"]
+            .as_str()
+            .unwrap()
+            .contains("none has a contract"),
+        "{out:#}"
+    );
+}
+
+/// A repo with 11 stand-ins, 2 of them registered, and 3 candidates
+/// unmarked: `contract` passes, `check` fails on each of the 12, and `next`
+/// still gives them as tasks.
+#[test]
+fn check_blocks_eleven_stand_ins_with_two_registered_and_next_still_gives_the_tasks() {
+    let names: Vec<String> = (1..=11).map(|i| format!("tests/fake/s{i:02}")).collect();
+    let mut files: Vec<(&str, &str, bool)> =
+        names.iter().map(|n| (n.as_str(), STANDIN, true)).collect();
+    files.push((
+        "README.md",
+        "It never drops a job. It always retries. It runs only on Mondays.\n",
+        false,
+    ));
+    let mut toml = String::from("[contract]\nstandins = [\"tests/fake/*\"]\n");
+    for n in &names[..2] {
+        let name = n.rsplit('/').next().unwrap();
+        toml += &format!(
+            "[[standin]]\nname = \"{name}\"\nrun = [\"{n}\"]\nreal = [\"truefit-no-such-{name}\"]\nfaults = [\"down\"]\n[[standin.case]]\nname = \"hello\"\n[[standin.case]]\nname = \"down\"\nfault = \"down\"\n"
+        );
+    }
+    let dir = project("check-eleven", &files, Some(&toml));
+    let (code, out) = truefit_in(&dir, &["contract"]);
+    assert_eq!(
+        (code, &out["checked"]),
+        (Some(0), &serde_json::json!(2)),
+        "{out:#}"
+    );
+    let (code, out) = truefit_in(&dir, &["check"]);
+    assert_eq!(code, Some(1), "{out:#}");
+    let s = &out["standins"];
+    assert_eq!(
+        (&s["found"], &s["registered"]),
+        (&serde_json::json!(11), &serde_json::json!(2))
+    );
+    assert_eq!(s["unregistered"].as_array().unwrap().len(), 9);
+    assert_eq!(out["promises"]["unmarked"], 3);
+    assert_eq!(out["failing"].as_array().unwrap().len(), 12);
+    let (code, out) = truefit_in(&dir, &["next", "--all"]);
+    assert_eq!(code, Some(0), "{out:#}");
+    assert_eq!(out["counts"]["no-contract"], 9, "{out:#}");
+    assert_eq!(out["counts"]["unregistered-promise"], 1, "{out:#}");
 }

@@ -46,6 +46,7 @@ truefit compares with no base branch: it reads no merge base, no
 `HEAD`, in these commands:
 
 - `truefit contract` and `truefit sim`: none. A shallow clone is enough.
+- `truefit check`: the blame `truefit promise` reads.
 - `truefit model`: only `HEAD`'s hash, for its record. A shallow clone is
   enough.
 - `truefit promise`: `git blame` of truefit.toml, to date the grace of a
@@ -60,12 +61,87 @@ fetched, so a grace that ended looks open and `promise` can pass; fixes not
 fetched are not counted; and a model whose `commit` was not fetched is
 reported stale.
 
+## `truefit check`
+
+The gate's step: every tie truefit can judge without the real system, in
+one run. Put it in the gate in place of `truefit contract` and `truefit
+promise`; it runs their code, each once.
+
+- It looks for the repo's stand-ins (below) and runs every case of each
+  declared one against the stand-in alone, as `truefit contract` does.
+- It judges every promise and candidate as `truefit promise` does,
+  running `[promises] tests` once when a promise names a test.
+- It runs no real program, no TLC and no simulation, never fetches, and
+  writes nothing: what a real run, a model or a seed owes is `truefit
+  next`'s.
+
+It exits 0 when nothing fails, 1 when something does, 2 on a fault in
+`truefit.toml` or a `[promises] tests` that fails or passes `tests_limit`.
+A repo without `truefit.toml` is checked as one declaring nothing, so
+removing the file, or a declaration, hides nothing from it. Its answer:
+
+- `failing`: each thing that fails, with its `kind`, `summary`, the
+  `files` to change and its `fix`:
+  - `no-contract`: a stand-in found that no `[[standin]]`'s `run` names
+    (as the stand-in, or as its wrapper).
+  - `empty-path`: a `[contract] standins` path that holds no file.
+  - `outside-paths`: a declared stand-in whose file no stand-in path
+    covers, so one added beside it would go unseen.
+  - `failing-case`: a declared stand-in that cannot run one of its cases.
+  - `standin-without-faults`: a declared stand-in with no `faults` and no
+    `no_faults` for it as it is now.
+  - `unchecked-promise`, `unreached-promise`, `unbacked-promise`,
+    `unnamed-promise`: a promise `truefit promise` reports so (a test it
+    names the suite does not list, a renamed one among them).
+  - `missing-source`: a promise whose `source` is no file here.
+  - `unmarked-candidate`, `unregistered-promise`: a candidate not marked,
+    or marked a promise that no `[[promise]]` registers.
+- `standins`: the paths `looked` under, and how many stand-ins were
+  `found`, `registered` (found and named by a `[[standin]]`), those
+  `unregistered`, how many `declared`, and those `unchecked` (failing a
+  case, or without faults).
+- `promises`: the `sources` read, how many promises are `registered`,
+  `checked` and `failing`, how many `candidates`, and how many of them
+  `unmarked` and `unregistered`.
+- `next`: what to do. A repo with no stand-in found or declared and no
+  promise or candidate passes, and `next` says it checked nothing; one
+  with stand-ins found and none registered says so first.
+
+### Where stand-ins are looked for
+
+Under each path of `[contract] standins` (a glob, or a directory standing
+for its files) and, in every repo, under the default places:
+`tests/standins/`, `tests/fake/`, `tests/fakes/`, `tests/fake-*`, and the
+same under `crates/*/`. A new stand-in goes in `tests/standins/`, where
+the generators (agent-cli, tide-cli, agent-xcode) put theirs; declare
+`standins` only for another place. A stand-in is a program found there:
+a file that is executable, opens with a `#!` line, or is a script's
+source by its extension (`.sh`, `.bash`, `.zsh`, `.py`, `.rb`, `.pl`,
+`.js`, `.mjs`, `.ts`, `.swift`, `.rs`, `.go`). Any other file there (a
+JSON state, a plist, a recorded answer) is a data fixture, never asked
+for. Not looked for: a stand-in elsewhere (a cargo example, a script
+under `scripts/`), unless a path names its place; one built at test time
+and never committed; and a fake inside the system's own code (a trait's
+test double), which no contract can hold.
+
+### From `contract` and `next` in a gate
+
+`truefit contract` keeps its answer, and `truefit next` its tasks and exit
+0 (factorium's `[idle]` files them): neither became a gate. To move a gate
+onto `check`, replace its `truefit contract` (and any `truefit promise`)
+with `truefit check`, run it, and do each `failing` by its `fix`, most
+often by `truefit next --all`'s task of the same stand-in or promise; a
+`[contract] standins` path that holds nothing is dropped or corrected,
+and a stand-in kept outside the stand-in paths gets its directory
+declared. A gate that must not wait on the release runs the truefit it
+builds, as truefit's own does (`./target/debug/truefit check`).
+
 ## `truefit contract`
 
 Each declared stand-in and its real program answer the same cases alike.
 
-- `truefit contract`: runs every case against the stand-ins alone. Cheap: put
-  it in the gate. A stand-in that cannot run one of its declared cases fails.
+- `truefit contract`: runs every case against the stand-ins alone. Cheap:
+  the gate runs it through `truefit check`. A stand-in that cannot run one of its declared cases fails.
   Each stand-in's `real_run` is its last passing real run, or null: never.
   `checked` counts the stand-ins it ran. With no `[[standin]]` declared it
   still exits 0 (the gate's step then holds the first one declared), answers
@@ -97,7 +173,7 @@ them are relative to it, others are looked up on PATH.
 
 ```toml
 [contract]
-standins = ["tests/fake-*", "tests/fakes"] # where the repo's stand-ins live
+standins = ["tools/fakes"]             # where else the repo's stand-ins live (beside the defaults, `truefit check`)
 fresh_days = 30                       # a passing real run older is stale (default 30)
 fact_limit = 10                       # seconds a `ready` or `version` command may take (default 10)
 real_limit = 300                      # seconds `next`'s real run of a stale contract may take (default 300)
@@ -134,7 +210,8 @@ needs = "a host with no network"      #   with what it needs
 `run` may start with a wrapper (a script that runs the program it is given
 and prints only what the system reads of its answer): `run = ["tests/shape",
 "tests/fake-git"]`, `real = ["tests/shape", "git"]`. The stand-in is then the
-word of `run` naming a file under `[contract] standins`, by its path or, when
+word of `run` naming a file under the stand-in paths (`[contract] standins`
+and the default places, `truefit check`), by its path or, when
 one file there has that name, by its name alone (`"fake-git"`, for a wrapper
 that runs it from beside itself); else `run[0]`. That file is what the
 contract covers and what `no_faults` hashes. The real
@@ -147,7 +224,7 @@ A wrapper runs in the case's fresh directory, and is given:
   has a `/`: run it as given, never joined to the repo's root. In the answers
   that path is put back as `truefit.toml` writes it.
 - every other word as it is written: a bare name, its own options, the case's
-  `args`. With no `[contract] standins` naming the stand-in, its word too.
+  `args`. With no stand-in path holding the stand-in, its word too.
 
 What a wrapper prints does not tell whether the stand-in ran, so truefit reads
 the stand-in's file before each case. One that is gone is `cannot run`, and
@@ -665,11 +742,11 @@ command, and a stale contract's real run (below); reads kept seeds without
 running the simulation, and compares models' coverage with git, never
 running TLC. It writes nothing in the repo.
 
-- `no-contract`: a file under `[contract] standins` (paths, or globs whose
-  `*` and `?` match within one path part, `**` any directories; a
-  directory stands for its files)
-  that no `[[standin]]`'s `run` names. Where the stand-ins live is declared,
-  not guessed: without `standins` none is looked for, and `notes` says so.
+- `no-contract`: a stand-in under `[contract] standins` (paths, or globs
+  whose `*` and `?` match within one path part, `**` any directories; a
+  directory stands for its files) or the default places, found and named
+  as `truefit check` says, that no `[[standin]]`'s `run` names. Without
+  `standins`, only the default places are looked in, and `notes` says so.
 - `stale-contract`: a declared stand-in whose last passing real run
   (`.truefit/<name>.json`) is missing, older than `fresh_days`, or against
   another version than its `version` command answers here now, and whose
@@ -778,6 +855,9 @@ Its decisions, in `docs/adr/`, the newest last:
 - `0003-releases-are-signed-and-notarized-by-the-taps-workflow.md`: the
   release, below; it follows slimfit's ADR 0013 and adds only what is
   truefit's.
+- `0004-truefit-check-is-the-gates-one-step-and-finds-stand-ins-by-default.md`:
+  `truefit check`, its default stand-in places, and its cost against the
+  gate it replaces.
 
 Its release, `packaging/release.sh`, which with no command prints its usage
 and exits 2. It signs nothing and takes no secret: the tap
