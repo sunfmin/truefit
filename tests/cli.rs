@@ -2634,9 +2634,14 @@ fn a_test_check_names_its_tests_and_truefit_finds_them_in_the_suites_listing() {
             .contains("[promises] tests"),
         "{out:#}"
     );
-    // A listing that fails, or runs past its bound, is a fault.
+    // A listing that fails, or runs past its bound, is a fault; one that
+    // fails says its exit code and the end of its stderr.
     for (tests, says) in [
-        ("sh ./list-tests", "did not succeed"),
+        ("sh ./list-tests", "`sh ./list-tests` exited 3"),
+        (
+            "echo build broke >&2; exit 3",
+            "exited 3; its stderr ends:\nbuild broke",
+        ),
         ("sleep 5", "timed out after 1 s"),
     ] {
         std::fs::write(
@@ -2644,7 +2649,7 @@ fn a_test_check_names_its_tests_and_truefit_finds_them_in_the_suites_listing() {
             format!("[promises]\nsources = []\ntests = \"{tests}\"\ntests_limit = 1\n{listed}"),
         )
         .unwrap();
-        for command in ["promise", "next"] {
+        for command in ["promise", "next", "check"] {
             let (code, out) = truefit_in(&dir, &[command]);
             assert_eq!(code, Some(2), "{out:#}");
             assert!(
