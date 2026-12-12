@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 4899,
-      "test_lines": 5151,
-      "tests": 105,
+      "prod_lines": 4917,
+      "test_lines": 5199,
+      "tests": 106,
       "failures": 0,
       "test_seconds": 0.012,
-      "covered_lines": 3915,
+      "covered_lines": 3926,
       "uncovered_lines": 0
     }
   },
@@ -378,6 +378,15 @@
       "function": "check_trace (closure)",
       "hash": "82941f343a88e3e0",
       "reason": "The fault for a failed write of TruefitTrace.tla/.cfg into the scratch directory tlc::workdir just made inside check_trace's run closure: only the host fails it (disk full, temp dir removed mid-run); no fast test can make a fresh directory unwritable without injecting the filesystem, and reaching check_trace needs the installed TLC jar; the sibling span in check_config (539-543) is kept for the same reason; dropping it would leave a panic or a lost error."
+    },
+    {
+      "suite": "rust",
+      "file": "src/glob.rs",
+      "start": 73,
+      "end": 73,
+      "function": "spelled (closure)",
+      "hash": "068258390dc46f74",
+      "reason": "spelled's arm for two alike names runs only on a case-sensitive disk holding both tests/ and Tests/; this host's disk is case-insensitive, so no test here can reach it"
     }
   ],
   "kept_levels": [
@@ -390,8 +399,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 12,
-      "test_seconds": 40.315
+      "uncovered_lines": 13,
+      "test_seconds": 37.031
     }
   }
 }
