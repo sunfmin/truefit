@@ -1,0 +1,10 @@
+{
+  "tree": "e48d03671dc26aecb375386f4b84dc4690b5ebb6+d1fba762150c532c",
+  "lines": 476,
+  "serves": "truefit#127: real-run records bound to each contract's inputs by digest, and contract --real --on <target> verified on a named machine",
+  "considered": "reusing host::bounded for the remote run and its limit, host::sha256/digest for inputs, glob::expand for case dirs and inputs, the existing record/differ files and next's stale-contract task instead of new kinds; deleting contract::stale for evidence::stale; rex as the transport (no hosts here; via takes any command, ssh or rex)",
+  "reviewer": "codex:01a26a0d-ab8b-7781-a219-2bb294b7c84b:default",
+  "author": "claude-code:c7a475b6-1ff2-51c1-9429-5a3ba7d8cc69:opus",
+  "cut": "In src/contract.rs, let `there` return its verified report and version directly, then have `check_real` read case statuses from the report for both local and remote runs, removing the remote `Run` reconstruction. Share the case-name-to-differing-parts projection between `check_real` and `tasks`. In src/check.rs and src/contract.rs, pass the inputs that `check` already computed and the record that `tasks` already loaded to the shared freshness judgment in src/evidence.rs, removing the duplicate hashing and record read.",
+  "answer": "Made all three: Run::of reads one report, here or there, so `there` and real_run no longer build differing/blocked lists; parts() is the one projection, used by check_real and tasks; Standin::stale takes the record and inputs its caller already has, so check hashes once and tasks reads the record once. Net growth stays ~476 lines: most is the new acceptance tests (tests/cli.rs) and src/target.rs, which the issue asks for."
+}
