@@ -399,13 +399,6 @@ fn not_run(s: &Standin, why: String) -> Value {
     json!({"name": s.name, "result": "not run", "why": why, "needs": needs})
 }
 
-/// Adds `more`'s fields to the object `to`.
-fn merge(to: &mut Value, more: Value) {
-    if let (Some(to), Value::Object(more)) = (to.as_object_mut(), more) {
-        to.extend(more);
-    }
-}
-
 /// A real run that ran: its report (`result` pass, fail or not run, and its
 /// cases), the cases that differ, and why each case not run or failing to run.
 struct Run {
@@ -437,8 +430,7 @@ fn check_real(root: &Path, s: &Standin, settings: &Settings) -> Value {
     let ok = report["result"] == "pass";
     let installed = version(root, s, settings.fact_limit);
     let mut record = json!({"date": crate::date::today(), "version": installed.as_ref().ok(),
-        "by": format!("truefit {}", env!("TRUEFIT_VERSION"))});
-    merge(&mut record, before.record());
+        "by": format!("truefit {}", env!("TRUEFIT_VERSION")), "digest": before.digest, "inputs": before.files});
     let results = (report["cases"].as_array().into_iter().flatten()).map(|c| {
         (
             c["case"].as_str().unwrap_or("").to_string(),

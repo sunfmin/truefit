@@ -4337,6 +4337,14 @@ fn a_real_run_is_stale_once_any_input_of_its_contract_changes_and_only_then() {
         assert_eq!(stale_in_check(&dir, "e"), None, "{path} put back");
     }
 
+    // A file gone from a case dir is a change too.
+    let data = dir.join("cases/hi/data.txt");
+    let was = std::fs::read(&data).unwrap();
+    std::fs::remove_file(&data).unwrap();
+    let why = stale_in_check(&dir, "e").unwrap();
+    assert_eq!(why, ["its inputs changed since: cases/hi/data.txt"]);
+    std::fs::write(&data, was).unwrap();
+
     // Comments, order, what only describes it, and another contract are no input.
     let reordered = format!(
         "# a comment\n{}",

@@ -35,11 +35,6 @@ impl Inputs {
         let digest = digest(json!(files).to_string().as_bytes());
         Inputs { files, digest }
     }
-
-    /// The fields a record keeps of them.
-    pub fn record(&self) -> Value {
-        json!({"digest": self.digest, "inputs": self.files})
-    }
 }
 
 /// Why `record`, the last passing real run, no longer holds for a contract
@@ -112,7 +107,7 @@ mod tests {
     #[test]
     fn a_record_holds_while_its_inputs_and_version_are_the_same_and_it_is_young() {
         let now = inputs(json!({"run": ["s"]}));
-        let mut record = now.record();
+        let mut record = json!({"digest": now.digest, "inputs": now.files});
         record["date"] = "2026-12-01".into();
         record["version"] = "1.0".into();
         let today = date::days("2026-12-12").unwrap();
