@@ -40,11 +40,12 @@ impl Inputs {
 /// Why `record`, the last passing real run, no longer holds for a contract
 /// whose inputs are `now` (Err: a declared input is missing, so none can
 /// hold): none passed, it binds no inputs (an older truefit wrote it), its
-/// inputs changed, it is older than `fresh_days`, or `installed` (when it was
+/// inputs changed, it ran elsewhere than `target`, it is older than `fresh_days`, or `installed` (when it was
 /// read) is another version. Empty: it holds.
 pub fn stale(
     record: &Value,
     now: &Result<Inputs, String>,
+    target: Option<&str>,
     installed: Option<&str>,
     today: u64,
     fresh_days: u64,
@@ -63,6 +64,12 @@ pub fn stale(
             why.push(format!("its inputs changed since: {}", changed(&record["inputs"], now)))
         }
         Ok(_) => {}
+    }
+    if let Some(target) = target.filter(|t| !record.is_null() && record["target"] != *t) {
+        let ran = record["target"]
+            .as_str()
+            .map_or("no target".into(), |t| format!("target `{t}`"));
+        why.push(format!("it ran on {ran}, not on its target `{target}`"));
     }
     if let Some(passed) = record["date"].as_str() {
         let age = today.saturating_sub(date::days(passed).unwrap_or(0));
@@ -112,20 +119,23 @@ mod tests {
         record["version"] = "1.0".into();
         let today = date::days("2026-12-12").unwrap();
         let ok = Ok(inputs(json!({"run": ["s"]})));
-        assert!(stale(&record, &ok, Some("1.0"), today, 30).is_empty());
+        assert!(stale(&record, &ok, None, Some("1.0"), today, 30).is_empty());
         let edited = Ok(inputs(json!({"run": ["t"]})));
         assert_eq!(
-            stale(&record, &edited, None, today, 30),
+            stale(&record, &edited, None, None, today, 30),
             [format!("its inputs changed since: {DECLARED}")]
         );
-        assert_eq!(stale(&record, &ok, Some("2.0"), today, 30).len(), 1);
-        assert_eq!(stale(&record, &ok, None, today, 5).len(), 1);
+        assert_eq!(stale(&record, &ok, None, Some("2.0"), today, 30).len(), 1);
+        assert_eq!(stale(&record, &ok, None, None, today, 5).len(), 1);
         let missing = Err("its input `x` is missing".to_string());
         assert_eq!(
-            stale(&record, &missing, None, today, 30),
+            stale(&record, &missing, None, None, today, 30),
             ["its input `x` is missing"]
         );
         record["digest"] = Value::Null;
-        assert!(stale(&record, &ok, None, today, 30)[0].contains("binds no inputs"));
+        assert!(stale(&record, &ok, None, None, today, 30)[0].contains("binds no inputs"));
+        record["target"] = "a".into();
+        let elsewhere = stale(&record, &ok, Some("b"), None, today, 30);
+        assert_eq!(elsewhere[1], "it ran on target `a`, not on its target `b`");
     }
 }

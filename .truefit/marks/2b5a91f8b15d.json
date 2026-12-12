@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The user's targets file (`src/target.rs`) holds how to reach it, outside every repo: its `host`, a `via` command (ssh is one), truefit's path there, and the `repos` it may run.",
+  "source": "docs/adr/0006-a-contract-names-the-machine-that-verifies-it-and-the-user-says-how-to-reach-it.md:11",
+  "why": "a design fact or a list of tests describe; the three promises are registered"
+}

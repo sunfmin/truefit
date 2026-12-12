@@ -4256,7 +4256,11 @@ fn stale_in_check(dir: &Path, name: &str) -> Option<Vec<String>> {
     let stale = (runs["stale"].as_array().unwrap().iter())
         .find(|s| s["name"] == name)
         .unwrap_or_else(|| panic!("{out:#}"));
-    assert_eq!(stale["accept"], format!("truefit contract --real {name}"));
+    let accept = stale["accept"].as_str().unwrap();
+    assert!(
+        accept.starts_with(&format!("truefit contract --real {name}")),
+        "{accept}"
+    );
     Some(serde_json::from_value(stale["why"].clone()).unwrap())
 }
 
@@ -4515,4 +4519,277 @@ fn a_record_without_a_digest_is_stale_until_run_again() {
     assert_eq!(plain["standins"][0]["real_run"]["date"], today.trim());
     assert_eq!(truefit_in(&dir, &["contract", "--real", "e"]).0, Some(0));
     assert_eq!(stale_in_check(&dir, "e"), None);
+}
+
+/// truefit in `dir` with `targets` as the user's targets file.
+fn truefit_targets(dir: &Path, targets: &str, args: &[&str]) -> (Option<i32>, Value) {
+    let file = dir.join("targets.toml");
+    std::fs::write(&file, targets).unwrap();
+    answer(
+        Command::new(env!("CARGO_BIN_EXE_truefit"))
+            .args(args)
+            .current_dir(dir)
+            .env("TRUEFIT_TARGETS", &file),
+    )
+}
+
+/// The bound project as a repo whose origin is github.com/o/r, with an
+/// executable `name` holding `body`, as a target's `via` or `truefit`.
+fn targeted(tag: &str, scripts: &[(&str, String)]) -> PathBuf {
+    let dir = bound(tag);
+    git_in(&dir, &["init", "-q"]);
+    git_in(&dir, &["remote", "add", "origin", "git@github.com:o/r.git"]);
+    for (name, body) in scripts {
+        std::fs::write(dir.join(name), body).unwrap();
+        Command::new("chmod")
+            .arg("+x")
+            .arg(dir.join(name))
+            .status()
+            .unwrap();
+    }
+    dir
+}
+
+fn hostname() -> String {
+    let out = Command::new("hostname").arg("-s").output().unwrap().stdout;
+    String::from_utf8(out).unwrap().trim().to_lowercase()
+}
+
+/// A target `mini` reached through `via` (a script that runs the line it is
+/// given here, as ssh would there), whose host is `host`.
+fn mini(via: &str, host: &str, truefit: &str, repos: &str) -> String {
+    format!(
+        "[target.mini]\nhost = \"{host}\"\nvia = [\"{via}\"]\ntruefit = \"{truefit}\"\nrepos = [{repos}]\n"
+    )
+}
+
+/// `--on <target>` runs the contract there on the inputs as they are here,
+/// checks the host, the truefit and the inputs' digest it answers, and
+/// records the target; anything else is not run and records nothing, never
+/// run here in its place.
+#[test]
+fn a_real_run_on_a_target_is_verified_and_recorded_and_never_falls_back_here() {
+    let bin = env!("CARGO_BIN_EXE_truefit");
+    let via = |dir: &Path| {
+        format!(
+            "#!/bin/sh\necho via >> {}\nexec sh -c \"$1\"\n",
+            dir.join("via.log").display()
+        )
+    };
+    let dir = targeted("target", &[]);
+    std::fs::write(dir.join("via"), via(&dir)).unwrap();
+    Command::new("chmod")
+        .arg("+x")
+        .arg(dir.join("via"))
+        .status()
+        .unwrap();
+    let here = hostname();
+    let repo = "\"github.com/o/r\"";
+    let good = mini(&dir.join("via").display().to_string(), &here, bin, repo);
+    let (code, out) = truefit_targets(&dir, &good, &["contract", "--real", "e", "--on", "mini"]);
+    assert_eq!(code, Some(0), "{out:#}");
+    let record: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join(".truefit/e.json")).unwrap())
+            .unwrap();
+    assert_eq!(record["target"], "mini");
+    assert_eq!(record["cases"], serde_json::json!({"hi": "agree"}));
+    assert!(
+        !record.to_string().contains(&here),
+        "no host name in the repo"
+    );
+    let first = record["digest"].clone();
+    assert_eq!(
+        std::fs::read_to_string(dir.join("via.log")).unwrap(),
+        "via\n"
+    );
+
+    // Each run that is not the one asked for: not run, the record as it was, nothing run here.
+    let bad = |name: &str, targets: String, why: &str| {
+        std::fs::remove_file(dir.join("via.log")).ok();
+        let (code, out) =
+            truefit_targets(&dir, &targets, &["contract", "--real", "e", "--on", "mini"]);
+        assert_eq!(code, Some(1), "{name}: {out:#}");
+        let s = &out["standins"][0];
+        assert_eq!(s["result"], "not run", "{name}: {out:#}");
+        let said = s["why"].as_str().unwrap();
+        assert!(
+            said.starts_with("on target `mini`: ") && said.contains(why),
+            "{name}: {said}"
+        );
+        let now: Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join(".truefit/e.json")).unwrap())
+                .unwrap();
+        assert_eq!(now["digest"], first, "{name}");
+    };
+    let script = |name: &str, body: String| {
+        let path = dir.join(name);
+        std::fs::write(&path, body).unwrap();
+        Command::new("chmod").arg("+x").arg(&path).status().unwrap();
+        path.display().to_string()
+    };
+    let via_path = dir.join("via").display().to_string();
+    bad(
+        "another host answers",
+        mini(&via_path, "elsewhere", bin, repo),
+        "answered from host",
+    );
+    let down = script(
+        "down",
+        "#!/bin/sh\necho 'ssh: connect to host mini port 22: Connection refused' >&2\nexit 255\n"
+            .into(),
+    );
+    bad(
+        "unreachable",
+        mini(&down, &here, bin, repo),
+        "Connection refused",
+    );
+    let hang = script("hang", "#!/bin/sh\nsleep 600\n".into());
+    std::fs::write(
+        dir.join("truefit.toml"),
+        format!("[contract]\nreal_limit = 1\n{BOUND}"),
+    )
+    .unwrap();
+    let start = std::time::Instant::now();
+    bad(
+        "timed out",
+        mini(&hang, &here, bin, repo),
+        "real_limit (1 s)",
+    );
+    assert!(start.elapsed().as_secs_f64() < 5.0, "{:?}", start.elapsed());
+    std::fs::write(dir.join("truefit.toml"), BOUND).unwrap();
+    let older = script(
+        "older",
+        format!(
+            "#!/bin/sh\n{bin} \"$@\" | sed 's/\"by\": \"truefit [^\"]*\"/\"by\": \"truefit 0.0.1\"/'\n"
+        ),
+    );
+    bad(
+        "another truefit",
+        mini(&via_path, &here, &older, repo),
+        "truefit 0.0.1",
+    );
+    let edits = script(
+        "edits",
+        format!("#!/bin/sh\necho '# there' >> tests/standins/fake-echo\nexec {bin} \"$@\"\n"),
+    );
+    bad(
+        "other inputs",
+        mini(&via_path, &here, &edits, repo),
+        "digests differ",
+    );
+    assert!(
+        !std::fs::read_to_string(dir.join("tests/standins/fake-echo"))
+            .unwrap()
+            .contains("there")
+    );
+
+    // The user's file alone names a target and the repos it may run: never the repo.
+    for (targets, said) in [
+        ("".to_string(), "no target `mini`"),
+        (
+            mini(&via_path, &here, bin, "\"github.com/o/other\""),
+            "does not list this repo (github.com/o/r)",
+        ),
+    ] {
+        std::fs::remove_file(dir.join("via.log")).ok();
+        let (code, out) =
+            truefit_targets(&dir, &targets, &["contract", "--real", "e", "--on", "mini"]);
+        assert_eq!(code, Some(2), "{out:#}");
+        assert!(
+            out["error"][0]["fault"].as_str().unwrap().contains(said),
+            "{out:#}"
+        );
+        assert!(!dir.join("via.log").exists(), "nothing ran there");
+    }
+}
+
+/// A contract that names its target is run only there: here, `--real`
+/// alone does not run it and names `--on`; another target's run is no
+/// evidence; `check` holds a record from elsewhere stale; and `next` neither
+/// runs it nor reads its version here, asking for the run on its target.
+#[test]
+fn a_contract_with_a_target_is_run_and_judged_only_as_its_targets() {
+    let bin = env!("CARGO_BIN_EXE_truefit");
+    let dir = targeted("declared", &[]);
+    let via = dir.join("via");
+    std::fs::write(&via, "#!/bin/sh\nexec sh -c \"$1\"\n").unwrap();
+    Command::new("chmod").arg("+x").arg(&via).status().unwrap();
+    let toml = BOUND.replacen(
+        "name = \"e\"\n",
+        "name = \"e\"\ntarget = \"mini\"\nversion = [\"sh\", \"-c\", \"touch version-ran; echo 1.0\"]\n",
+        1,
+    );
+    std::fs::write(dir.join("truefit.toml"), &toml).unwrap();
+    let targets = mini(
+        &via.display().to_string(),
+        &hostname(),
+        bin,
+        "\"github.com/o/r\"",
+    ) + &mini(
+        &via.display().to_string(),
+        &hostname(),
+        bin,
+        "\"github.com/o/r\"",
+    )
+    .replace("mini]", "other]");
+
+    let (code, out) = truefit_targets(&dir, &targets, &["contract", "--real", "e"]);
+    assert_eq!(code, Some(1), "{out:#}");
+    assert!(
+        out["standins"][0]["why"]
+            .as_str()
+            .unwrap()
+            .contains("--on mini"),
+        "{out:#}"
+    );
+    let (code, out) = truefit_targets(
+        &dir,
+        &targets,
+        &["contract", "--real", "e", "--on", "other"],
+    );
+    assert_eq!(code, Some(1), "{out:#}");
+    assert!(
+        out["standins"][0]["why"]
+            .as_str()
+            .unwrap()
+            .contains("its target is `mini`"),
+        "{out:#}"
+    );
+    assert!(!dir.join(".truefit/e.json").exists());
+
+    // A record from no named target, of the same inputs: stale for a contract that names one.
+    let local = toml.replace("target = \"mini\"\n", "");
+    std::fs::write(dir.join("truefit.toml"), &local).unwrap();
+    assert_eq!(truefit_in(&dir, &["contract", "--real", "e"]).0, Some(0));
+    std::fs::write(dir.join("truefit.toml"), &toml).unwrap();
+    let why = stale_in_check(&dir, "e").unwrap();
+    assert_eq!(why, ["it ran on no target, not on its target `mini`"]);
+    std::fs::remove_file(dir.join("version-ran")).unwrap();
+    let (_, next) = truefit_targets(&dir, "", &["next", "--all"]);
+    let task = (next["tasks"].as_array().unwrap().iter())
+        .find(|t| t["kind"] == "stale-contract")
+        .unwrap_or_else(|| panic!("{next:#}"));
+    assert_eq!(task["accept"], "truefit contract --real e --on mini");
+    assert!(
+        task["summary"]
+            .as_str()
+            .unwrap()
+            .contains("only its target `mini` runs it"),
+        "{task:#}"
+    );
+    assert!(
+        !dir.join("version-ran").exists(),
+        "next ran its version command here"
+    );
+
+    let (code, out) = truefit_targets(&dir, &targets, &["contract", "--real", "e", "--on", "mini"]);
+    assert_eq!(code, Some(0), "{out:#}");
+    assert_eq!(stale_in_check(&dir, "e"), None);
+    let record: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join(".truefit/e.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        (&record["target"], &record["version"]),
+        (&"mini".into(), &"1.0".into())
+    );
 }

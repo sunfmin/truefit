@@ -66,7 +66,7 @@ pub fn run(root: &Path) -> Result<(Value, bool), Vec<Value>> {
         // The judgment `next` makes, but for the installed version: that is read by running it.
         match s.stale(root, &config.contract, None) {
             why if why.is_empty() => fresh.push(s.name.clone()),
-            why => stale.push(json!({"name": s.name, "why": why, "accept": format!("truefit contract --real {}", s.name)})),
+            why => stale.push(json!({"name": s.name, "why": why, "accept": s.accept()})),
         }
         if report["result"] != "pass" {
             let cases: Vec<&Value> = (report["cases"].as_array().into_iter().flatten())

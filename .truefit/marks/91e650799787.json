@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "Only `--on` runs a contract there, and only when the target lists the repo by its origin.",
+  "source": "docs/adr/0006-a-contract-names-the-machine-that-verifies-it-and-the-user-says-how-to-reach-it.md:13",
+  "why": "a design fact or a list of tests describe; the three promises are registered"
+}

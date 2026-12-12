@@ -185,6 +185,45 @@ Each declared stand-in and its real program answer the same cases alike.
 Run from the directory holding `truefit.toml`; command paths with a `/` in
 them are relative to it, others are looked up on PATH.
 
+### On a named machine: targets
+
+A contract whose real program answers differently from machine to machine
+(a device, a login, a version) names the one that verifies it:
+`target = "<label>"` in its `[[standin]]`. The repo holds the label only.
+How to reach it is the user's, in their targets file (`TRUEFIT_TARGETS`,
+else `truefit/targets.toml` under `XDG_CONFIG_HOME`, else `~/.config`),
+never in a repo:
+
+```toml
+[target.mini]
+host = "mini"                          # what `hostname -s` answers there; checked on every run
+via = ["ssh", "mini"]                  # runs one shell line there, given as its last word (none: this host is it)
+truefit = "/opt/homebrew/bin/truefit"  # truefit there (default `truefit` on its PATH)
+repos = ["github.com/owner/repo"]      # the repos whose commands may run there, by their origin
+```
+
+- `truefit contract --real [<name>] --on <target>`: runs the real run on
+  that target. A target missing from the file, or one whose `repos` does
+  not list this repo's origin, is a fault (exit 2) and nothing runs. With a
+  `via`, the contract's inputs (as they are here, committed or not) and
+  `truefit.toml` are copied to a fresh directory there, removed after, and
+  `truefit contract --real <name> --there` runs in it. Its answer must come
+  from the target's `host`, from the same truefit as here, and over inputs
+  of the same digest; else, and when `via` fails, answers no run, or passes
+  `real_limit`, the run is `not run` with why, records nothing, and is never
+  run here in its place. Without `via`, this host must be the target's
+  `host`. A pass records the target's label as `target`, and the version
+  found there.
+- `truefit contract --real <name> --there`: what `--on` runs on the
+  target: the real run there, writing nothing, its report with `there`
+  (this host's name, its truefit, the inputs' digest, the version).
+- A contract that names a target runs only by `--on` that target: `--real`
+  alone runs it here only when the targets file says this host is it, and
+  else is `not run` naming the `--on` command; `--on` another target is
+  `not run`. No command connects to a target unasked: `check` never runs a
+  real program, and `next` neither runs nor reads the version of a contract
+  whose target is not this host, and asks for the run on it.
+
 ### `truefit.toml`
 
 ```toml
@@ -192,13 +231,14 @@ them are relative to it, others are looked up on PATH.
 standins = ["tools/fakes"]             # where else the repo's stand-ins live (beside the defaults, `truefit check`)
 fresh_days = 30                       # a passing real run older is stale (default 30)
 fact_limit = 10                       # seconds a `ready` or `version` command may take (default 10)
-real_limit = 300                      # seconds `next`'s real run of a stale contract may take (default 300)
+real_limit = 300                      # seconds `next`'s real run, or one on a target, may take (default 300)
 
 [[standin]]
 name = "git"                          # what `--real <name>` names
 run = ["tests/fake-git"]              # the stand-in's command line
 real = ["git"]                        # the real program's
 needs = "git 2.x on PATH"             # what a real run needs (default: `real` on PATH)
+target = "mini"                       # the machine that verifies it (above; default: any)
 ready = ["git", "config", "user.name"] # must succeed, or the real run is not run
 version = ["git", "--version"]        # its first line is kept as the version
 compare = ["exit", "stdout", "stderr", "files"] # default: exit and stdout
@@ -796,10 +836,12 @@ running TLC. It writes nothing in the repo.
   `standins`, only the default places are looked in, and `notes` says so.
 - `stale-contract`: a declared stand-in whose last passing real run
   (`.truefit/<name>.json`) is missing, binds no inputs or other inputs than
-  the contract has now, is older than `fresh_days`, or is against another
-  version than its `version` command answers here now (`truefit contract`,
-  what a real run is bound to), and whose
-  real run `next` could not run here. For each stale contract `next` runs
+  the contract has now, ran on another than its `target`, is older than
+  `fresh_days`, or is against another version than its `version` command
+  answers here now (`truefit contract`, what a real run is bound to), and
+  whose real run `next` could not run here. A contract whose `target` is
+  not this host `next` never runs, nor reads its version: its task's
+  `accept` is the run `--on` its target. For each stale contract `next` runs
   the real run itself, as `truefit contract --real <name>` does but writing
   no record, killed with its children past `[contract] real_limit` seconds:
   when every case agrees there is no task, and `notes` says so with the
@@ -911,6 +953,8 @@ Its decisions, in `docs/adr/`, the newest last:
 - `0005-a-real-run-is-bound-to-its-contracts-inputs.md`:
   what a real run's record binds, when it is stale, and how `check` and
   `next` report it.
+- `0006-a-contract-names-the-machine-that-verifies-it-and-the-user-says-how-to-reach-it.md`:
+  targets, `--on` and `--there`, and what never connects to one.
 
 Its release, `packaging/release.sh`, which with no command prints its usage
 and exits 2. It signs nothing and takes no secret: the tap

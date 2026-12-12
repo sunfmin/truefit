@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The tests `a_real_run_on_a_target_is_verified_and_recorded_and_never_falls_back_here` and `a_contract_with_a_target_is_run_and_judged_only_as_its_targets` hold the rest.",
+  "source": "docs/adr/0006-a-contract-names-the-machine-that-verifies-it-and-the-user-says-how-to-reach-it.md:20",
+  "why": "a design fact or a list of tests describe; the three promises are registered"
+}
