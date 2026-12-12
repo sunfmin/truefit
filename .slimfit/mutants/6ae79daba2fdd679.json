@@ -1,0 +1,40 @@
+{
+  "tree": "707ae553237f1dd04bcf730c5cd3299ec78eb97e+d1fba762150c532c",
+  "picker": "codex:01a26a10-1b8c-7693-b979-426c00a20de8:default",
+  "author": "claude-code:c7a475b6-1ff2-51c1-9429-5a3ba7d8cc69:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/main.rs:143:40: replace match guard !name.starts_with('-') with true in contract",
+        "why": "The remote tests pass a valid name to `--there`, so they may miss an option being accepted in the name slot.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "src/contract.rs:452:38: replace == with != in Run::of",
+        "why": "The partial-run tests assert case statuses and record retention, which can still pass when the blocked-case diagnostic uses the wrong wording.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/contract.rs:512:22: replace match guard t.is_here() with false in target_of",
+        "why": "The no-transport success test uses explicit `--on`, so rejecting plain `--real` on the contract's own host may go unnoticed.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "src/evidence.rs:76:16: replace > with >= in stale",
+        "why": "The freshness test checks records on both sides of the age limit but leaves the exact `fresh_days` boundary unasserted.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/target.rs:35:5: replace default_truefit -> String with \"xyzzy\".into()",
+        "why": "Successful remote runs set `truefit` explicitly, so they may miss a broken default when the executable must be found on the target's PATH.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 550
+}

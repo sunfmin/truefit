@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 4412,
-      "test_lines": 4398,
-      "tests": 95,
+      "prod_lines": 4888,
+      "test_lines": 5069,
+      "tests": 103,
       "failures": 0,
       "test_seconds": 0.012,
-      "covered_lines": 3532,
+      "covered_lines": 3908,
       "uncovered_lines": 0
     }
   },
@@ -62,12 +62,6 @@
     },
     {
       "suite": "rust",
-      "test": "truefit::cli::next_gives_nothing_once_every_tie_is_fresh",
-      "hash": "4a91fd8585a82274",
-      "reason": "Its assertions (globbed standins incl. a missing dir, differing-case counted then cleared with its .differ.json removed, a 30-day-old pass still fresh, empty tasks, the 'in no git repo' note, next 'nothing', null task) are not in the wrapper test, which checks wrapper/run-word attribution. Folding the fresh date and globs into it changes what it checks."
-    },
-    {
-      "suite": "rust",
       "test": "truefit::cli::model_checks_the_sample_with_the_pinned_tlc_two_at_once_each_in_its_own_temp_dir_and_names_a_broken_property",
       "kind": "slow-test",
       "hash": "bc02ab285561d95f",
@@ -116,12 +110,6 @@
       "seconds": 4.625,
       "suite_seconds": 30.446,
       "reason": "Its time is real TLC: 8 JVM runs at ~0.3 s CPU each (no --keep, --keep, then three `truefit model` runs each of the committed config and the kept counterexample: unmarked, marked not, fixed) and one real 1 s --limit timeout (~0.87 s CPU, the --config branch's 'larger --limit' next, distinct from the committed-config timeout test). Each run checks a distinct branch against the real program; the JVM is already C1 + CDS and the model already tiny (Max 3/6)."
-    },
-    {
-      "suite": "rust",
-      "test": "truefit::cli::next_gives_each_kind_of_task_once_on_the_sample_with_its_evidence",
-      "hash": "aaa3a4a0306b5e26",
-      "reason": "Runs on the plutil sample (no-contract, differing-case, a stale-but-agreeing note); next_gives_nothing_once_every_tie_is_fresh uses a one-stand-in echo config and asserts none of these: setups conflict"
     },
     {
       "suite": "rust",
@@ -403,7 +391,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 11,
-      "test_seconds": 32.635
+      "test_seconds": 34.675
     }
   }
 }
