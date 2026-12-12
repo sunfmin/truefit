@@ -1,0 +1,7 @@
+{
+  "tree": "b6c09860d89d1806972c3aa4269296427505a3b7+d1fba762150c532c",
+  "picker": "codex:01a26a1f-c8a2-7220-ab62-7a62f47058c6:default",
+  "author": "claude-code:c5acf257-0e6a-5ca9-a1e0-8fdd98619745:opus",
+  "none": "Every candidate replaces the whole function with a fixed tuple, leaving the existing duplicate-path assertion as the direct check of the new deduplication decision.",
+  "added_lines": 2
+}
