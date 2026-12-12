@@ -4036,10 +4036,12 @@ fault = "down"
             Some(
                 CHECKED
                     .replace("faults = [\"down\"]\n", "")
-                    .replace("fault = \"down\"\n", ""),
+                    .replace("fault = \"down\"\n", "")
+                    .replace("test keeps_jobs\"", "contract demo\""),
             ),
             1,
-            &["standin-without-faults"],
+            // A promise kept through a stand-in that cannot fail is unreached.
+            &["standin-without-faults", "unreached-promise"],
         ),
         (
             "unmarked",
@@ -4138,6 +4140,10 @@ fault = "down"
                 let sources = serde_json::json!(["SPEC.md", "README.md", "docs/adr/*.md"]);
                 assert_eq!(out["promises"]["sources"], sources);
                 assert!(next.starts_with("nothing to check"), "{next}");
+            }
+            "checked" | "wrapper" => {
+                assert!(next.starts_with("nothing: every"), "{next}");
+                assert_eq!(out["promises"]["checked"], u64::from(name == "checked"));
             }
             "no-config" => {
                 let demo = serde_json::json!(["tests/standins/demo"]);
