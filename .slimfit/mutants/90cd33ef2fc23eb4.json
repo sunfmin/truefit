@@ -1,0 +1,40 @@
+{
+  "tree": "7941ec505bb45f5c9a18935f1afd552f07841e2d+c74dea2ca17baafb",
+  "picker": "codex:01a2757e-1a59-7323-80b2-a93040066d6b:default",
+  "author": "claude-code:75dd2d40-665b-5d8a-bfe9-2b010a1429ee:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/promise.rs:191:25: replace > with >= in run",
+        "why": "The new cases check fixes from `truefit check`, so they may miss moved-promise guidance appearing in `truefit promise` when zero promises moved.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/promise.rs:271:25: replace match guard l.parse::<usize>().is_ok() with true in moved",
+        "why": "A source filename with a nonnumeric suffix after a colon would be truncated before lookup, a path shape the shown cases never use.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/promise.rs:278:17: delete ! in moved",
+        "why": "This reverses the moved decision for file-only sources, while the shown cases exercise sources with line numbers.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/prose.rs:161:13: delete match arm (true, Some((\".\", rest))) in stands",
+        "why": "The numbered-item assertion still finds `Once only.` after a retained `1.` because matching searches for a substring.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/prose.rs:162:13: delete match arm (false, Some((\"-\" | \"+\", rest))) in stands",
+        "why": "The dash-prefixed sentence still matches after a retained dash, and the shown cases do not exercise a match spanning a list marker.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 86
+}

@@ -102,11 +102,23 @@ pub fn run(root: &Path) -> Result<(Value, bool), Vec<Value>> {
     for p in &promise_failing {
         let name = p["name"].as_str().unwrap_or("");
         let source = p["source"].as_str().unwrap_or("");
+        let fix = match (p["status"].as_str(), p["moved_to"].as_str()) {
+            (Some("moved"), Some(now)) => {
+                format!("give its `source` {now}, where its `says` stands now")
+            }
+            (Some("moved"), None) => format!(
+                "re-home it: give its `says` and `source` the sentence, file and line that make the promise now; or remove the [[promise]] from {CONFIG} when the system no longer makes it"
+            ),
+            _ => {
+                "do as `truefit promise` says for its status (`truefit next` has the task's steps)"
+                    .into()
+            }
+        };
         failing.push(item(
             &format!("{}-promise", p["status"].as_str().unwrap_or("")),
             format!("promise `{name}`: {}", p["why"].as_str().unwrap_or("")),
             [CONFIG, source.split(':').next().unwrap_or("")],
-            "do as `truefit promise` says for its status (`truefit next` has the task's steps)",
+            fix,
         ));
     }
     for p in &config.promise {
