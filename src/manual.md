@@ -972,7 +972,12 @@ sunfmin/homebrew-tap signs, notarizes and publishes.
   by build.rs; Cargo.toml is not edited), checks `truefit --version` says
   it, and `lipo -create`s them: `<outdir>` holds the universal `truefit`
   and the formula `truefit.rb`, its `url` and `sha256` left as `@URL@` and
-  `@SHA256@` for the tap.
+  `@SHA256@` for the tap. The formula's `desc` is Cargo.toml's
+  `description`, its one home; before building, the release refuses one
+  that is empty, over 80 characters, starts with the tool's name, says
+  `binary` or `parses a command`, or ends with a period. The formula's
+  first line is `# audience: agent` exactly when the repo holds
+  `skills/truefit/SKILL.md`, truefit's agent skill.
 - `cut vX.Y.Z`: what factorium runs (`factorium.toml` `[cut]`, limit
   2700 s) in a worktree at the base's tip; then factorium tags HEAD and
   upgrades the formula. It builds, pushes the tag, runs `gh workflow run
@@ -995,5 +1000,6 @@ sunfmin/homebrew-tap signs, notarizes and publishes.
 What the gate (`gate.sh`) checks of it, publishing nothing: `check-tag` on
 good and bad tags; `packaging/release-test.sh`, the cut above with `gh`,
 `cargo`, `lipo` and `rustup` faked, origin a bare repo, and an environment
-of `PATH` and `HOME` only; `dry`; and a clone made with `--no-tags`, whose
+of `PATH` and `HOME` only, then the formula's `desc` and marker, and `dry`
+refusing bad descs; `dry`; and a clone made with `--no-tags`, whose
 `truefit --version` must be the development form.

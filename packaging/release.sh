@@ -31,10 +31,36 @@ check_tag() {
     case "$1" in v*.*.*.*) usage ;; esac
 }
 
+# check_desc <desc>: exits 1, saying why, on a desc a formula must not
+# carry: empty, over 80 characters, starting with the tool's name, saying
+# `binary` or `parses a command`, or ending with a period.
+check_desc() {
+    why=
+    case "$1" in
+    "") why="is empty" ;;
+    [Tt]ruefit*) why="starts with the tool's name" ;;
+    *binary* | *"parses a command"*) why="says 'binary' or 'parses a command'" ;;
+    *.) why="ends with a period" ;;
+    esac
+    [ -n "$why" ] || [ ${#1} -le 80 ] || why="is over 80 characters"
+    [ -z "$why" ] || {
+        echo "release: Cargo.toml's description '$1' $why" >&2
+        exit 1
+    }
+}
+
 # build <release or empty> <outdir>: the universal binary and the formula in
 # <outdir>; answers (in $version) the version the binary says. An empty
 # release builds the development form.
 build() {
+    # The formula's desc is Cargo.toml's description, its one home, checked
+    # before anything is built.
+    desc=$(sed -n 's/^description = "\(.*\)"$/\1/p' Cargo.toml | head -n1)
+    check_desc "$desc"
+    # The repo holds its agent skill: the formula says it is an agent tool.
+    audience=
+    [ ! -f skills/truefit/SKILL.md ] || audience="# audience: agent
+"
     rustup target add $TARGETS >/dev/null 2>&1 || true
     # build.rs takes a set TRUEFIT_RELEASE, even an empty one, as the version.
     if [ -n "$1" ]; then export TRUEFIT_RELEASE="$1"; else unset TRUEFIT_RELEASE; fi
@@ -64,8 +90,8 @@ build() {
         exit 1
     }
     cat >"$2/truefit.rb" <<FORMULA
-class Truefit < Formula
-  desc "Keeps a system's tests and models true to the real system"
+${audience}class Truefit < Formula
+  desc "$desc"
   homepage "$REPO"
   license "$license"
   url "@URL@"
