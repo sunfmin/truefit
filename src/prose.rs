@@ -211,6 +211,10 @@ mod tests {
         assert_eq!(stands(text, "It never loses a job."), vec![(3, 3)]);
         assert_eq!(stands(text, "任务绝不丢失。"), vec![(3, 5)]);
         assert_eq!(stands(text, "Once only."), vec![(8, 8)]);
+        // A list item's mark is no part of a sentence that spans items.
+        let items = "1. One.\n2. Two.\n\n- Red.\n+ Blue.\n";
+        assert_eq!(stands(items, "One. Two."), vec![(1, 1)]);
+        assert_eq!(stands(items, "Red. Blue."), vec![(4, 4)]);
         assert_eq!(stands(text, "It is gone."), vec![]);
         assert_eq!(stands(text, " "), vec![]);
     }

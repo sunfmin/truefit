@@ -3954,6 +3954,61 @@ name = "down"
 fault = "down"
 "#;
 
+/// `truefit promise` reports a promise whose `says` no longer stands at its
+/// `source` as `moved`, with `moved_to` where it stands now; a source with
+/// no line is the whole file, and a file name may hold a colon.
+#[test]
+fn a_promise_whose_says_left_its_source_is_moved() {
+    let promise = |name: &str, says: &str, source: &str| {
+        format!(
+            "[[promise]]\nname = \"{name}\"\nsays = \"{says}\"\nsource = \"{source}\"\ncheck = [\"test keeps_jobs\"]\n"
+        )
+    };
+    let toml = [
+        "[promises]\nsources = [\"README.md\"]\ntests = \"echo keeps_jobs\"\n".into(),
+        promise("moved", "It never loses a job.", "README.md:1"),
+        promise("whole-file", "It never loses a job.", "README.md"),
+        promise("gone", "It never drops a job.", "README.md"),
+        promise("colon", "Jobs run at most once.", "notes:2.md"),
+    ]
+    .concat();
+    let files = [
+        ("README.md", "Intro.\n\nIt never loses a job.\n", false),
+        ("notes:2.md", "Jobs are kept.\n", false),
+    ];
+    let dir = project("promise-moved", &files, Some(&toml));
+    let (code, out) = truefit_in(&dir, &["promise"]);
+    assert_eq!(code, Some(1), "{out:#}");
+    let got: Vec<(&str, &str)> = (out["promises"].as_array().unwrap().iter())
+        .map(|p| (p["name"].as_str().unwrap(), p["status"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("moved", "moved"),
+            ("whole-file", "checked"),
+            ("gone", "moved"),
+            ("colon", "moved")
+        ],
+        "{out:#}"
+    );
+    assert_eq!(out["promises"][0]["moved_to"], "README.md:3", "{out:#}");
+    assert!(out["next"].as_str().unwrap().contains("`moved`"), "{out:#}");
+    // Where every promise stands at its source, nothing is said of `moved`.
+    std::fs::write(
+        dir.join("truefit.toml"),
+        &toml[..toml.find("[[promise]]\nname = \"gone").unwrap()]
+            .replace("README.md:1", "README.md:3"),
+    )
+    .unwrap();
+    let (code, out) = truefit_in(&dir, &["promise"]);
+    assert_eq!(code, Some(0), "{out:#}");
+    assert!(
+        !out["next"].as_str().unwrap().contains("`moved`"),
+        "{out:#}"
+    );
+}
+
 /// `truefit check` passes a project only when every stand-in found has a
 /// contract whose cases run and that declares its faults, and every promise
 /// is registered, checked and named; each way of falling short fails it
