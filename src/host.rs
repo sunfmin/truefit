@@ -108,8 +108,9 @@ fn executable(path: &Path) -> bool {
     path.is_file() && path.metadata().is_ok_and(may)
 }
 
-/// A fresh directory of its own under the system temp dir; its user removes it.
-pub fn scratch() -> Result<PathBuf, String> {
+/// A fresh directory of its own under the system temp dir (`$TMPDIR`),
+/// removed when its guard drops: on every return, early ones too.
+pub fn scratch() -> Result<Scratch, String> {
     use std::sync::atomic::{AtomicU32, Ordering};
     static N: AtomicU32 = AtomicU32::new(0);
     let dir = std::env::temp_dir().join(format!(
@@ -118,7 +119,23 @@ pub fn scratch() -> Result<PathBuf, String> {
         N.fetch_add(1, Ordering::Relaxed)
     ));
     std::fs::create_dir_all(&dir).map_err(|e| format!("cannot make {}: {e}", dir.display()))?;
-    Ok(dir)
+    Ok(Scratch(dir))
+}
+
+/// A directory [`scratch`] made; it goes, with all in it, as this drops.
+pub struct Scratch(PathBuf);
+
+impl std::ops::Deref for Scratch {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 /// The SHA-256 of the file at `path`, in hex, or None: it cannot be read.
@@ -190,4 +207,17 @@ pub fn bounded(
         }
         TimedOut
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_scratch_dir_goes_with_all_in_it_as_it_drops() {
+        let work = super::scratch().unwrap();
+        let dir = work.to_path_buf();
+        std::fs::create_dir_all(dir.join("a/b")).unwrap();
+        std::fs::write(dir.join("a/b/c"), "x").unwrap();
+        drop(work);
+        assert!(!dir.exists(), "{} is left behind", dir.display());
+    }
 }

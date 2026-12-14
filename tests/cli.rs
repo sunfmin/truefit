@@ -2,6 +2,37 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// A fresh directory of one test's own under `$TMPDIR`, removed with all in
+/// it as this drops: a test leaves nothing in the shared temporary directory.
+struct Tmp(PathBuf);
+
+impl std::ops::Deref for Tmp {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl AsRef<Path> for Tmp {
+    fn as_ref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Tmp {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// `truefit-test-<pid>-<name>`, made fresh.
+fn tmp(name: &str) -> Tmp {
+    let dir = std::env::temp_dir().join(format!("truefit-test-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    Tmp(dir)
+}
+
 fn truefit_in(dir: &Path, args: &[&str]) -> (Option<i32>, Value) {
     answer(
         Command::new(env!("CARGO_BIN_EXE_truefit"))
@@ -92,17 +123,15 @@ fn truefit(args: &[&str]) -> std::process::Output {
 
 /// A copy of `testdata/<name>` in a fresh directory, so a real run's record
 /// lands there and not in the repo.
-fn sample(name: &str, tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("truefit-test-{}-{tag}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+fn sample(name: &str, tag: &str) -> Tmp {
+    let dir = tmp(tag);
     let from = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("testdata")
         .join(name);
     let ok = Command::new("cp")
         .arg("-R")
         .arg(format!("{}/.", from.display()))
-        .arg(&dir)
+        .arg(&*dir)
         .status()
         .unwrap();
     assert!(ok.success());
@@ -120,9 +149,8 @@ fn sample(name: &str, tag: &str) -> PathBuf {
     dir
 }
 
-fn config(name: &str, toml: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("truefit-test-{}-{name}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+fn config(name: &str, toml: &str) -> Tmp {
+    let dir = tmp(name);
     std::fs::write(dir.join("truefit.toml"), toml).unwrap();
     dir
 }
@@ -380,10 +408,7 @@ fn faults_exit_2() {
             config("next-unknown", "[contract]\nfresh = 1\n"),
             vec!["next"],
         ),
-        (
-            std::env::temp_dir().join("truefit-no-such-dir-\u{2603}"),
-            vec!["contract"],
-        ),
+        (tmp("no-such-dir-\u{2603}"), vec!["contract"]),
     ] {
         std::fs::create_dir_all(&dir).unwrap();
         let (code, out) = truefit_in(&dir, &args);
@@ -1116,51 +1141,43 @@ fn sim_faults_exit_2() {
     std::fs::write(unwritable.join(".truefit"), "a file, not a directory").unwrap();
     let sim = config("sim-args", "[sim]\nrun = [\"/bin/echo\"]\n");
     for (dir, args, says) in [
-        (config("sim-none", ""), vec!["sim"], "no [sim]"),
+        (&*config("sim-none", ""), vec!["sim"], "no [sim]"),
         (
-            config("sim-empty", "[sim]\nrun = []\n"),
+            &*config("sim-empty", "[sim]\nrun = []\n"),
             vec!["sim"],
             "[sim] run is empty",
         ),
         (
-            config("sim-missing", "[sim]\nrun = [\"./nope\"]\n"),
+            &*config("sim-missing", "[sim]\nrun = [\"./nope\"]\n"),
             vec!["sim"],
             "not found",
         ),
         (
-            config("sim-plain-file", "[sim]\nrun = [\"./truefit.toml\"]\n"),
+            &*config("sim-plain-file", "[sim]\nrun = [\"./truefit.toml\"]\n"),
             vec!["sim"],
             "cannot run",
         ),
         (
-            unwritable,
+            &*unwritable,
             vec!["sim", "--seed", "1"],
             "cannot write .truefit/seeds/1.json",
         ),
-        (sim.clone(), vec!["sim", "--seed", "a/b"], "is not a seed"),
+        (&*sim, vec!["sim", "--seed", "a/b"], "is not a seed"),
         (
-            sim.clone(),
+            &*sim,
             vec!["sim", "--forget", "", "--why", "w"],
             "is not a seed",
         ),
         (
-            sim.clone(),
+            &*sim,
             vec!["sim", "--forget", "x", "--why", "w"],
             "is not kept",
         ),
-        (
-            sim.clone(),
-            vec!["sim", "--seeds", "many"],
-            "not a sim command",
-        ),
-        (
-            sim.clone(),
-            vec!["sim", "--budget", "soon"],
-            "not a sim command",
-        ),
-        (sim, vec!["sim", "--frob"], "not a sim command"),
+        (&*sim, vec!["sim", "--seeds", "many"], "not a sim command"),
+        (&*sim, vec!["sim", "--budget", "soon"], "not a sim command"),
+        (&*sim, vec!["sim", "--frob"], "not a sim command"),
     ] {
-        let (code, out) = truefit_in(&dir, &args);
+        let (code, out) = truefit_in(dir, &args);
         assert_eq!(code, Some(2), "{args:?}: {out:#}");
         let fault = out["error"][0]["fault"].as_str().unwrap();
         assert!(fault.contains(says), "{args:?}: {out:#}");
@@ -1169,7 +1186,7 @@ fn sim_faults_exit_2() {
 }
 
 /// `testdata/sim` copied, with `./sim <seed>`'s records written to `<seed>.jsonl` there.
-fn model_sample(tag: &str, seeds: &[&str]) -> PathBuf {
+fn model_sample(tag: &str, seeds: &[&str]) -> Tmp {
     let dir = sample("sim", tag);
     for seed in seeds {
         let out = Command::new("./sim")
@@ -1373,7 +1390,7 @@ fn model_checks_the_sample_with_the_pinned_tlc_two_at_once_each_in_its_own_temp_
 /// and on PATH a stand-in `java` that answers `answer` to every TLC run, after
 /// it has held its place in `alive/` for a moment. Each run appends to
 /// `alive.log` how many were alive with it.
-fn model_with_stand_in_java(tag: &str, accepts: usize, answer: &str) -> (PathBuf, String) {
+fn model_with_stand_in_java(tag: &str, accepts: usize, answer: &str) -> (Tmp, String) {
     let dir = model_sample(tag, &[]);
     let traces = dir.join(".truefit/traces/queue");
     std::fs::remove_dir_all(traces.join("reject")).unwrap();
@@ -2244,67 +2261,67 @@ fn model_faults_exit_2() {
     std::fs::write(traced.join("none.jsonl"), "{\"verdict\":\"pass\"}\n").unwrap();
     let plain = config("model-plain", &model("m", covers));
     for (dir, args, says) in [
-        (config("model-none", ""), vec!["model"], "no [[model]]"),
+        (&*config("model-none", ""), vec!["model"], "no [[model]]"),
         (
-            config("model-uncovered", &model("m", "")),
+            &*config("model-uncovered", &model("m", "")),
             vec!["model"],
             "has no coverage record",
         ),
         (
-            config("model-commit-only", &model("m", "commit = \"x\"\n")),
+            &*config("model-commit-only", &model("m", "commit = \"x\"\n")),
             vec!["model"],
             "has no coverage record",
         ),
         (
-            config("model-twice", &(model("m", covers) + &model("m", covers))),
+            &*config("model-twice", &(model("m", covers) + &model("m", covers))),
             vec!["model"],
             "declared twice",
         ),
         (
-            config("model-zero", &model("m", &format!("{covers}limit = 0\n"))),
+            &*config("model-zero", &model("m", &format!("{covers}limit = 0\n"))),
             vec!["model"],
             "limit of 0",
         ),
         (
-            config("model-no-heap", &model("m", &format!("{covers}heap = 0\n"))),
+            &*config("model-no-heap", &model("m", &format!("{covers}heap = 0\n"))),
             vec!["model"],
             "heap of 0 MB",
         ),
-        (plain.clone(), vec!["model", "other"], "no model `other`"),
+        (&*plain, vec!["model", "other"], "no model `other`"),
         (
-            plain.clone(),
+            &*plain,
             vec!["model", "--trace", "t.jsonl"],
             "no model declares a [model.trace]",
         ),
-        (plain.clone(), vec!["model", "m"], "is not found"),
+        (&*plain, vec!["model", "m"], "is not found"),
+        (&*plain, vec!["model", "--frob"], "not a model command"),
         (
-            plain.clone(),
-            vec!["model", "--frob"],
-            "not a model command",
-        ),
-        (
-            plain.clone(),
+            &*plain,
             vec!["model", "--frob", "--trace", "t.jsonl"],
             "not a model command",
         ),
-        (plain, vec!["model", "m", "--trace"], "not a model command"),
         (
-            traced.clone(),
+            &*plain,
+            vec!["model", "m", "--trace"],
+            "not a model command",
+        ),
+        (
+            &*traced,
             vec!["model", "--trace", "t.jsonl"],
             "more than one model",
         ),
         (
-            traced.clone(),
+            &*traced,
             vec!["model", "a", "--trace", "gone.jsonl"],
             "cannot read trace",
         ),
         (
-            traced,
+            &*traced,
             vec!["model", "a", "--trace", "none.jsonl"],
             "holds no record",
         ),
     ] {
-        let (code, out) = truefit_in(&dir, &args);
+        let (code, out) = truefit_in(dir, &args);
         assert_eq!(code, Some(2), "{args:?}: {out:#}");
         let fault = out["error"][0]["fault"].as_str().unwrap();
         assert!(fault.contains(says), "{args:?}: {out:#}");
@@ -3385,7 +3402,7 @@ name = "c"
 
 /// A repo whose stand-in `tests/fake-x` (its file `fake`, of `mode`) and
 /// `tests/real-x` each run one case, `c`, behind a wrapper that execs what it is given.
-fn wrapped(tag: &str, fake: &str, mode: &str) -> PathBuf {
+fn wrapped(tag: &str, fake: &str, mode: &str) -> Tmp {
     let dir = config(
         tag,
         r#"[contract]
@@ -3900,11 +3917,9 @@ fn marks_on_two_branches_merge_without_conflict_and_the_old_file_is_read_then_mo
 
 /// A fresh project: each file (path, text, executable), and truefit.toml
 /// unless None.
-fn project(name: &str, files: &[(&str, &str, bool)], toml: Option<&str>) -> PathBuf {
+fn project(name: &str, files: &[(&str, &str, bool)], toml: Option<&str>) -> Tmp {
     use std::os::unix::fs::PermissionsExt;
-    let dir = std::env::temp_dir().join(format!("truefit-test-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = tmp(name);
     for (path, text, exec) in files {
         let file = dir.join(path);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -4321,7 +4336,7 @@ name = "c"
 args = ["x"]
 "#;
 
-fn bound(tag: &str) -> PathBuf {
+fn bound(tag: &str) -> Tmp {
     project(
         tag,
         &[
@@ -4628,7 +4643,7 @@ fn truefit_targets(dir: &Path, targets: &str, args: &[&str]) -> (Option<i32>, Va
 
 /// The bound project as a repo whose origin is github.com/o/r, with an
 /// executable `name` holding `body`, as a target's `via` or `truefit`.
-fn targeted(tag: &str, scripts: &[(&str, String)]) -> PathBuf {
+fn targeted(tag: &str, scripts: &[(&str, String)]) -> Tmp {
     let dir = bound(tag);
     git_in(&dir, &["init", "-q"]);
     git_in(&dir, &["remote", "add", "origin", "git@github.com:o/r.git"]);

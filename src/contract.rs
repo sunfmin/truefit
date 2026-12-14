@@ -1107,55 +1107,50 @@ fn answer(
     }
     let given = &words[at];
     let work = scratch()?;
-    let result = (|| {
-        if let Some(dir) = &c.dir {
-            copy(&root.join(dir), &work)
-                .map_err(|e| format!("cannot copy case dir `{dir}`: {e}"))?;
-        }
-        if let Some((standin, _)) = standin.filter(|_| at > 0) {
-            let path = c.env.get("PATH").map(Into::into);
-            startable(
-                &root.join(standin),
-                &work,
-                path.or(std::env::var_os("PATH")),
+    if let Some(dir) = &c.dir {
+        copy(&root.join(dir), &work).map_err(|e| format!("cannot copy case dir `{dir}`: {e}"))?;
+    }
+    if let Some((standin, _)) = standin.filter(|_| at > 0) {
+        let path = c.env.get("PATH").map(Into::into);
+        startable(
+            &root.join(standin),
+            &work,
+            path.or(std::env::var_os("PATH")),
+        )
+        .map_err(|why| format!("stand-in `{standin}` cannot be started: {why}"))?;
+    }
+    let fault_env = standin.map(|(_, env)| env);
+    let mut command = Command::new(&program);
+    command
+        .args(&words[1..])
+        .args(&c.args)
+        .envs(&c.env)
+        .envs(fault_env.zip(c.fault.as_deref()))
+        .current_dir(&*work);
+    let left = deadline.map(|d| d.saturating_duration_since(Instant::now()));
+    let out = bounded(&mut command, c.stdin.clone().into_bytes(), left)
+        .map_err(|TimedOut| format!("`{}` was killed at its limit", program.display()))?
+        .map_err(|e| format!("cannot run `{}`: {e}", program.display()))?;
+    let norm = |b: &[u8]| {
+        let said = String::from_utf8_lossy(b).replace(given, declared);
+        normalise(&said, &work, rules)
+    };
+    let files = c
+        .files
+        .iter()
+        .map(|f| {
+            (
+                f.clone(),
+                std::fs::read(work.join(f)).ok().map(|b| norm(&b)),
             )
-            .map_err(|why| format!("stand-in `{standin}` cannot be started: {why}"))?;
-        }
-        let fault_env = standin.map(|(_, env)| env);
-        let mut command = Command::new(&program);
-        command
-            .args(&words[1..])
-            .args(&c.args)
-            .envs(&c.env)
-            .envs(fault_env.zip(c.fault.as_deref()))
-            .current_dir(&work);
-        let left = deadline.map(|d| d.saturating_duration_since(Instant::now()));
-        let out = bounded(&mut command, c.stdin.clone().into_bytes(), left)
-            .map_err(|TimedOut| format!("`{}` was killed at its limit", program.display()))?
-            .map_err(|e| format!("cannot run `{}`: {e}", program.display()))?;
-        let norm = |b: &[u8]| {
-            let said = String::from_utf8_lossy(b).replace(given, declared);
-            normalise(&said, &work, rules)
-        };
-        let files = c
-            .files
-            .iter()
-            .map(|f| {
-                (
-                    f.clone(),
-                    std::fs::read(work.join(f)).ok().map(|b| norm(&b)),
-                )
-            })
-            .collect();
-        Ok(Answer {
-            exit: out.status.code(),
-            stdout: norm(&out.stdout),
-            stderr: norm(&out.stderr),
-            files,
         })
-    })();
-    let _ = std::fs::remove_dir_all(&work);
-    result
+        .collect();
+    Ok(Answer {
+        exit: out.status.code(),
+        stdout: norm(&out.stdout),
+        stderr: norm(&out.stderr),
+        files,
+    })
 }
 
 fn normalise(text: &str, work: &Path, rules: &[(regex_lite::Regex, &str)]) -> String {
