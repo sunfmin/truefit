@@ -128,7 +128,8 @@ pub fn plain(s: &str) -> String {
 }
 
 /// Where `says` stands in `text`: for each place, the first line of its
-/// paragraph (a run of lines with no blank one) and the line it starts on.
+/// paragraph (a run of lines with no blank one) with text compared, and the
+/// line it starts on.
 /// Compared as [`plain`] does, but with no whitespace at all, so a line's
 /// wrap, a list item's or a quote's mark, and a space put between Chinese or
 /// Japanese words by a wrap matter none.
@@ -144,13 +145,13 @@ pub fn stands(text: &str, says: &str) -> Vec<(usize, usize)> {
         return out;
     }
     // Each paragraph's text as compared, with the line each byte is from.
-    let mut paragraph = (0, String::new(), Vec::new());
+    let mut paragraph = (String::new(), Vec::new());
     let lines = text.lines().chain([""]).enumerate();
     for (i, line) in lines {
         let t = line.trim().trim_start_matches(['>', '#', '|']).trim();
         if t.is_empty() {
-            let (first, joined, from) = std::mem::take(&mut paragraph);
-            let at = joined.match_indices(&says).map(|(b, _)| (first, from[b]));
+            let (joined, from) = std::mem::take(&mut paragraph);
+            let at = joined.match_indices(&says).map(|(b, _)| (from[0], from[b]));
             out.extend(at);
             continue;
         }
@@ -162,12 +163,9 @@ pub fn stands(text: &str, says: &str) -> Vec<(usize, usize)> {
             (false, Some(("-" | "+", rest))) => rest,
             _ => t,
         };
-        if paragraph.1.is_empty() {
-            paragraph.0 = i + 1;
-        }
         let k = key(t);
-        paragraph.2.extend(std::iter::repeat_n(i + 1, k.len()));
-        paragraph.1.push_str(&k);
+        paragraph.1.extend(std::iter::repeat_n(i + 1, k.len()));
+        paragraph.0.push_str(&k);
     }
     out
 }

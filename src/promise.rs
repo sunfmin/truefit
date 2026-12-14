@@ -267,10 +267,9 @@ fn listing(root: &Path, config: &Config) -> Result<Option<String>, Vec<Value>> {
 /// sources` it stands at now, put in `report`. None while it stands there,
 /// or when the source is no file (`truefit check`'s `missing-source`).
 fn moved(root: &Path, config: &Config, p: &Promise, report: &mut Value) -> Option<String> {
-    let (file, line) = match p.source.rsplit_once(':') {
-        Some((f, l)) if l.parse::<usize>().is_ok() => (f, l.parse().ok()),
-        _ => (p.source.as_str(), None),
-    };
+    let numbered =
+        (p.source.rsplit_once(':')).and_then(|(f, l)| Some((f, Some(l.parse::<usize>().ok()?))));
+    let (file, line) = numbered.unwrap_or((&p.source, None));
     let read = |file: &str| std::fs::read_to_string(root.join(file)).ok();
     let here = stands(&read(file)?, &p.says);
     let at_source = match line {
@@ -281,12 +280,13 @@ fn moved(root: &Path, config: &Config, p: &Promise, report: &mut Value) -> Optio
         return None;
     }
     let globbed = (config.promises.sources.iter()).flat_map(|g| crate::glob::expand(root, g));
-    let now = std::iter::once(file.to_string())
-        .chain(globbed)
-        .find_map(|f| {
+    let now = match here.first() {
+        Some((_, at)) => Some(format!("{file}:{at}")),
+        None => globbed.into_iter().find_map(|f| {
             let (_, at) = *stands(&read(&f)?, &p.says).first()?;
             Some(format!("{f}:{at}"))
-        });
+        }),
+    };
     let why = format!("its `says` no longer stands at {}", p.source);
     Some(match now {
         Some(now) => {

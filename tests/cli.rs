@@ -3997,7 +3997,7 @@ fn a_promise_whose_says_left_its_source_is_moved() {
     // Where every promise stands at its source, nothing is said of `moved`.
     std::fs::write(
         dir.join("truefit.toml"),
-        &toml[..toml.find("[[promise]]\nname = \"gone").unwrap()]
+        toml[..toml.find("[[promise]]\nname = \"gone").unwrap()]
             .replace("README.md:1", "README.md:3"),
     )
     .unwrap();
