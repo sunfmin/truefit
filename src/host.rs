@@ -208,3 +208,16 @@ pub fn bounded(
         TimedOut
     })
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_scratch_dir_goes_with_all_in_it_as_it_drops() {
+        let work = super::scratch().unwrap();
+        let dir = work.to_path_buf();
+        std::fs::create_dir_all(dir.join("a/b")).unwrap();
+        std::fs::write(dir.join("a/b/c"), "x").unwrap();
+        drop(work);
+        assert!(!dir.exists(), "{} is left behind", dir.display());
+    }
+}
