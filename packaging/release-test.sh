@@ -172,4 +172,24 @@ run_cut "completed success" || fail "a tag origin has on HEAD fails the cut"
 git commit -q --allow-empty -m two
 if run_cut "completed success"; then fail "a tag origin has on another commit passes the cut"; fi
 grep -q "not HEAD" "$t/out" || fail "the cut does not say the tag is on $head"
+
+# The formula's desc is Cargo.toml's description; with the repo's agent skill
+# it carries the audience marker once.
+mkdir -p skills/truefit
+cp "$here/../skills/truefit/SKILL.md" skills/truefit/
+desc=$(sed -n 's/^description = "\(.*\)"$/\1/p' Cargo.toml)
+env -i PATH="$t/bin:$PATH" HOME="$HOME" packaging/release.sh build v1.2.3 "$t/dist" >"$t/out" 2>&1 \
+    || fail "build fails"
+grep -qx "  desc \"$desc\"" "$t/dist/truefit.rb" || fail "the formula's desc is not '$desc'"
+[ "$(grep -c '^# audience: agent$' "$t/dist/truefit.rb")" = 1 ] || fail "the formula lacks '# audience: agent' once"
+
+# The dry run refuses a desc no formula may carry, before it builds.
+long=$(printf 'Keeps %080d' 0)
+for bad in "" "The x binary: parses a command" "truefit keeps tests true" "Keeps tests true." "$long"; do
+    sed "s/^description = .*/description = \"$bad\"/" "$here/../Cargo.toml" >Cargo.toml
+    if env -i PATH="$t/bin:$PATH" HOME="$HOME" packaging/release.sh dry >"$t/out" 2>&1; then
+        fail "the dry run takes the desc '$bad'"
+    fi
+    grep -q "^release: Cargo.toml's description" "$t/out" || fail "the dry run does not say why '$bad' is refused"
+done
 echo "release-test: ok"
