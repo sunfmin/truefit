@@ -3965,16 +3965,18 @@ fn a_promise_whose_says_left_its_source_is_moved() {
         )
     };
     let toml = [
-        "[promises]\nsources = [\"README.md\"]\ntests = \"echo keeps_jobs\"\n".into(),
+        "[promises]\nsources = [\"README.md\", \"SPEC.md\"]\ntests = \"echo keeps_jobs\"\n".into(),
         promise("moved", "It never loses a job.", "README.md:1"),
         promise("whole-file", "It never loses a job.", "README.md"),
         promise("gone", "It never drops a job.", "README.md"),
         promise("colon", "Jobs run at most once.", "notes:2.md"),
+        promise("elsewhere", "Jobs are kept in a queue.", "notes:2.md:1"),
     ]
     .concat();
     let files = [
         ("README.md", "Intro.\n\nIt never loses a job.\n", false),
         ("notes:2.md", "Jobs are kept.\n", false),
+        ("SPEC.md", "Intro.\n\nJobs are kept in a queue.\n", false),
     ];
     let dir = project("promise-moved", &files, Some(&toml));
     let (code, out) = truefit_in(&dir, &["promise"]);
@@ -3988,11 +3990,13 @@ fn a_promise_whose_says_left_its_source_is_moved() {
             ("moved", "moved"),
             ("whole-file", "checked"),
             ("gone", "moved"),
-            ("colon", "moved")
+            ("colon", "moved"),
+            ("elsewhere", "moved")
         ],
         "{out:#}"
     );
     assert_eq!(out["promises"][0]["moved_to"], "README.md:3", "{out:#}");
+    assert_eq!(out["promises"][4]["moved_to"], "SPEC.md:3", "{out:#}");
     assert!(out["next"].as_str().unwrap().contains("`moved`"), "{out:#}");
     // Where every promise stands at its source, nothing is said of `moved`.
     std::fs::write(
