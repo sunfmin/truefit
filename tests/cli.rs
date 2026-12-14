@@ -4075,6 +4075,26 @@ fault = "down"
             1,
             &["missing-source"],
         ),
+        // A promise whose `says` no longer stands at its `source` fails,
+        // naming where it stands now, or that it stands nowhere.
+        (
+            "moved",
+            vec![
+                base[0],
+                base[1],
+                ("README.md", "Intro.\n\nIt never\nloses a job.\n", false),
+            ],
+            Some(CHECKED.into()),
+            1,
+            &["moved-promise"],
+        ),
+        (
+            "gone",
+            vec![base[0], base[1], ("README.md", "Jobs are kept.\n", false)],
+            Some(CHECKED.into()),
+            1,
+            &["moved-promise"],
+        ),
         (
             "lister-fails",
             with(&[]),
@@ -4118,6 +4138,15 @@ fault = "down"
         };
         let next = out["next"].as_str().unwrap();
         match name {
+            "moved" => {
+                let fix = said("moved-promise", "fix");
+                assert!(fix.contains("README.md:3"), "{fix}");
+                assert!(said("moved-promise", "summary").contains("keeps-jobs"));
+            }
+            "gone" => {
+                let fix = said("moved-promise", "fix");
+                assert!(fix.contains("remove"), "{fix}");
+            }
             // Each case that cannot run is named; one that ran is not.
             "case-fails" => {
                 let c = said("failing-case", "summary");

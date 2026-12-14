@@ -98,6 +98,10 @@ removing the file, or a declaration, hides nothing from it. Its answer:
     `unnamed-promise`: a promise `truefit promise` reports so (a test it
     names the suite does not list, a renamed one among them).
   - `missing-source`: a promise whose `source` is no file here.
+  - `moved-promise`: a promise whose `says` no longer stands at its
+    `source` (`truefit promise`'s `moved`); its `fix` names the
+    `file:line` where it stands now, or says to re-home the promise or
+    remove it.
   - `unmarked-candidate`, `unregistered-promise`: a candidate not marked,
     or marked a promise that no `[[promise]]` registers.
 - `standins`: the paths `looked` under, and how many stand-ins were
@@ -674,7 +678,11 @@ Each promise the system makes, tied to the check that keeps it. A system's
 SPEC, README and ADRs make promises ("never", "exactly once", "at most
 one", "within N seconds"); one no check keeps can break unseen.
 
-- `truefit promise`: reports each `[[promise]]` by its `status`: `checked`
+- `truefit promise`: reports each `[[promise]]` by its `status`: `moved`
+  (its `says` no longer stands at its `source`: in the paragraph of that
+  line, from that line on, compared without whitespace, `*` or backticks;
+  `moved_to` is the `file:line` of its source or `[promises] sources`
+  where it stands now, when it stands anywhere), `checked`
   (each named check reaches it), `unreached` (a named check never reached
   it: `why` names which), `unbacked` (a model reaches it, but is not
   backed: see "A model checks a promise only when it is backed"),
