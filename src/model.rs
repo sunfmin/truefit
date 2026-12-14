@@ -552,7 +552,7 @@ fn check_with(
     jar: &Path,
     spec: &Path,
     cfg: &Path,
-    work: PathBuf,
+    work: crate::host::Scratch,
     limit: u64,
 ) -> Result<Value, Vec<Value>> {
     let bounds = tlc::Bounds {
@@ -971,7 +971,6 @@ mod tests {
         )
         .unwrap();
         let faults = explore(&root, "other", "Deep.cfg", false, None).unwrap_err();
-        std::fs::remove_dir_all(&root).unwrap();
         assert_eq!(faults.len(), 1, "{faults:?}");
         assert_eq!(faults[0]["fault"], format!("no model `other` in {CONFIG}"));
         assert_eq!(faults[0]["fix"], format!("name a [[model]] of {CONFIG}"));
@@ -993,7 +992,6 @@ mod tests {
                 .unwrap();
         let jar = root.join("none.jar");
         let t = check_trace(&root, &m, &jar, "run.jsonl", Against::Next).unwrap();
-        std::fs::remove_dir_all(&root).unwrap();
         assert_eq!(t["result"], "timed out", "{t:#}");
         assert!(t["output"].is_string(), "{t:#}");
         assert_eq!(t.get("step"), None, "no step is blamed: {t:#}");

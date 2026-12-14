@@ -96,11 +96,11 @@ pub struct Bounds {
     pub heap: u64,
 }
 
-/// Runs TLC on `spec` with `cfg` in `work`, within `bounds`, then removes `work`.
+/// Runs TLC on `spec` with `cfg` in `work`, within `bounds`; `work` goes as it returns.
 pub fn run(
     jar: &Path,
     bounds: &Bounds,
-    work: PathBuf,
+    work: host::Scratch,
     cfg: &Path,
     spec: &Path,
 ) -> Result<Run, Vec<Value>> {
@@ -125,7 +125,7 @@ pub fn run(
         .arg("-config")
         .arg(cfg)
         .arg(spec)
-        .current_dir(&work)
+        .current_dir(&*work)
         .stdin(Stdio::null())
         .stdout(file.try_clone().map_err(cannot)?)
         .stderr(file)
@@ -143,7 +143,6 @@ pub fn run(
         std::thread::sleep(Duration::from_millis(20));
     };
     let output = std::fs::read_to_string(&log).unwrap_or_default();
-    let _ = std::fs::remove_dir_all(&work);
     Ok(Run {
         read: read(&output),
         completed: output.contains("Model checking completed. No error has been found."),
@@ -160,7 +159,7 @@ pub fn hundredths(d: Duration) -> f64 {
 }
 
 /// A fresh directory for one TLC run's files, outside the repo.
-pub fn workdir() -> Result<PathBuf, Vec<Value>> {
+pub fn workdir() -> Result<host::Scratch, Vec<Value>> {
     host::scratch().map_err(|e| vec![fault(e, "free the temporary directory")])
 }
 
