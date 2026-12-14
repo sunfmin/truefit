@@ -1,0 +1,22 @@
+{
+  "tree": "bf9320f8af657c7f53a491757fe0d9a5590d6077+d1fba762150c532c",
+  "picker": "codex:01a27681-4540-7210-875b-bcbe48386083:default",
+  "author": "claude-code:350d85c2-8ccb-5bbe-98d1-ceb15688cb02:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/host.rs:137:9: replace <impl Drop for Scratch>::drop with ()",
+        "why": "Contract and TLC results can stay identical while scratch directories leak after successful runs and early errors.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/contract.rs:1113:55: replace > with >= in answer",
+        "why": "The added preflight for a stand-in at word zero may only change the diagnostic when a directly invoked stand-in cannot start.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 60
+}
