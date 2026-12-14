@@ -1,0 +1,10 @@
+{
+  "tree": "3f884571fac53035575b6d77a6d603a4cdf6f9e3+d1fba762150c532c",
+  "lines": 80,
+  "serves": "truefit#134",
+  "considered": "prose::split and plain, which candidates use: split skips headings, code and table text and yields sentences, not the paragraph at a line, and plain keeps the spaces a wrap puts between Chinese words, so neither answers whether says stands in the paragraph at source; check.rs's missing-source loop, kept as is for a source that is no file",
+  "reviewer": "codex:01a27580-88b7-7552-b715-def2a59de0e4:default",
+  "author": "claude-code:75dd2d40-665b-5d8a-bfe9-2b010a1429ee:opus",
+  "cut": "In src/promise.rs, reuse the first match already in `here` for the original file and search `[promises] sources` only if `here` is empty. Parse the numeric `source` suffix once and reuse the parsed line. In src/prose.rs, use the first entry in the byte-to-line map as the paragraph’s first line, deleting the separate field and the branch that maintains it.",
+  "answer": "Made all three cuts (commit 'Make the growth reviewer's cuts'); the change went from 83 to 80 lines net, and a test of a promise whose says moved to another file covers the sources search left"
+}

@@ -127,6 +127,49 @@ pub fn plain(s: &str) -> String {
         .join(" ")
 }
 
+/// Where `says` stands in `text`: for each place, the first line of its
+/// paragraph (a run of lines with no blank one) with text compared, and the
+/// line it starts on.
+/// Compared as [`plain`] does, but with no whitespace at all, so a line's
+/// wrap, a list item's or a quote's mark, and a space put between Chinese or
+/// Japanese words by a wrap matter none.
+pub fn stands(text: &str, says: &str) -> Vec<(usize, usize)> {
+    let key = |s: &str| -> String {
+        s.chars()
+            .filter(|c| !c.is_whitespace() && !"*`".contains(*c))
+            .collect()
+    };
+    let says = key(says);
+    let mut out = Vec::new();
+    if says.is_empty() {
+        return out;
+    }
+    // Each paragraph's text as compared, with the line each byte is from.
+    let mut paragraph = (String::new(), Vec::new());
+    let lines = text.lines().chain([""]).enumerate();
+    for (i, line) in lines {
+        let t = line.trim().trim_start_matches(['>', '#', '|']).trim();
+        if t.is_empty() {
+            let (joined, from) = std::mem::take(&mut paragraph);
+            let at = joined.match_indices(&says).map(|(b, _)| (from[0], from[b]));
+            out.extend(at);
+            continue;
+        }
+        // A list item's mark, `-`, `+` or `1.` before a space (`*` is no
+        // part of the text compared).
+        let number = t.trim_start_matches(|c: char| c.is_ascii_digit());
+        let t = match (number.len() < t.len(), number.split_once(' ')) {
+            (true, Some((".", rest))) => rest,
+            (false, Some(("-" | "+", rest))) => rest,
+            _ => t,
+        };
+        let k = key(t);
+        paragraph.1.extend(std::iter::repeat_n(i + 1, k.len()));
+        paragraph.0.push_str(&k);
+    }
+    out
+}
+
 /// A sentence's mark key: the hash of its words as compared ([`plain`]).
 pub fn hash(sentence: &str) -> String {
     use sha2::Digest;
@@ -157,6 +200,21 @@ mod tests {
                 (9, "Two".into()),
             ]
         );
+    }
+
+    #[test]
+    fn stands_finds_a_sentence_across_wraps_and_marks_with_its_paragraph() {
+        let text =
+            "Intro.\n\n- It **never**\n  loses a job.\n> 任务绝不\n> 丢失。\n\n1. Once only.\n";
+        assert_eq!(stands(text, "It never loses a job."), vec![(3, 3)]);
+        assert_eq!(stands(text, "任务绝不丢失。"), vec![(3, 5)]);
+        assert_eq!(stands(text, "Once only."), vec![(8, 8)]);
+        // A list item's mark is no part of a sentence that spans items.
+        let items = "1. One.\n2. Two.\n\n- Red.\n+ Blue.\n";
+        assert_eq!(stands(items, "One. Two."), vec![(1, 1)]);
+        assert_eq!(stands(items, "Red. Blue."), vec![(4, 4)]);
+        assert_eq!(stands(text, "It is gone."), vec![]);
+        assert_eq!(stands(text, " "), vec![]);
     }
 
     #[test]

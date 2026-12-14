@@ -7,7 +7,7 @@ use crate::config::{self, CONFIG, Config};
 use crate::contract;
 use crate::fault;
 use crate::host;
-use crate::prose::{has_any, hash, plain, split};
+use crate::prose::{has_any, hash, plain, split, stands};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -188,6 +188,9 @@ pub fn run(root: &Path, marks: &[&str], why: Option<&str>) -> Result<(Value, boo
     } = judge(root, &config, &found)?;
     let failing = |s: &str| promises.iter().filter(|p| p["status"] == s).count();
     let mut next = Vec::new();
+    if failing("moved") > 0 {
+        next.push("give each `moved` promise its `source` where its `says` stands now (`moved_to`), or, where it stands nowhere, re-home it to the sentence that makes the promise now (its `says` and `source`), or remove the [[promise]] when the system no longer makes it");
+    }
     if failing("unreached") > 0 {
         next.push("make each `unreached` promise's named check reach it: a simulation step that checks it by name in a state it is about, a model whose config checks an invariant of its name");
     }
@@ -258,7 +261,44 @@ fn listing(root: &Path, config: &Config) -> Result<Option<String>, Vec<Value>> {
     }
 }
 
-/// One promise's status: `kept`, `unchecked` (among others: a test it names
+/// Why `p`'s `says` no longer stands at its `source`, the paragraph its line
+/// is in, from that line on (anywhere in the file, when it names no line);
+/// with `moved_to`, the first `file:line` of its source and `[promises]
+/// sources` it stands at now, put in `report`. None while it stands there,
+/// or when the source is no file (`truefit check`'s `missing-source`).
+fn moved(root: &Path, config: &Config, p: &Promise, report: &mut Value) -> Option<String> {
+    let numbered =
+        (p.source.rsplit_once(':')).and_then(|(f, l)| Some((f, Some(l.parse::<usize>().ok()?))));
+    let (file, line) = numbered.unwrap_or((&p.source, None));
+    let read = |file: &str| std::fs::read_to_string(root.join(file)).ok();
+    let here = stands(&read(file)?, &p.says);
+    let at_source = match line {
+        Some(l) => here.iter().any(|&(first, at)| first <= l && l <= at),
+        None => !here.is_empty(),
+    };
+    if at_source {
+        return None;
+    }
+    let globbed = (config.promises.sources.iter()).flat_map(|g| crate::glob::expand(root, g));
+    let now = match here.first() {
+        Some((_, at)) => Some(format!("{file}:{at}")),
+        None => globbed.into_iter().find_map(|f| {
+            let (_, at) = *stands(&read(&f)?, &p.says).first()?;
+            Some(format!("{f}:{at}"))
+        }),
+    };
+    let why = format!("its `says` no longer stands at {}", p.source);
+    Some(match now {
+        Some(now) => {
+            report["moved_to"] = now.clone().into();
+            format!("{why}; it stands at {now}")
+        }
+        None => format!("{why}, nor anywhere in it or in [promises] sources"),
+    })
+}
+
+/// One promise's status: `moved` (its `says` no longer stands at its
+/// `source`), `kept`, `unchecked` (among others: a test it names
 /// the suite does not list), `unreached`, `unbacked` (a model reaches it,
 /// but its last check lacks a passing TLC run, an accept trace or a reject
 /// trace that breaks it), `unnamed` (all else holds, but a `test` check
@@ -273,7 +313,9 @@ fn status<'p>(
     let checks = p.checks();
     let mut report = json!({"name": p.name, "says": p.says, "source": p.source, "check": p.check});
     let mut models = Vec::new();
-    let (status, why) = if let Some(kept) = &p.kept {
+    let (status, why) = if let Some(why) = moved(root, config, p, &mut report) {
+        ("moved", why)
+    } else if let Some(kept) = &p.kept {
         crate::kept::judge(root, p, kept.get_ref(), &mut report)
     } else if p.check.is_empty() {
         ("unchecked", "no check keeps it, and it is not kept".into())
