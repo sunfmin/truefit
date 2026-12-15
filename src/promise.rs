@@ -6,19 +6,11 @@
 use crate::config::{self, CONFIG, Config};
 use crate::contract;
 use crate::fault;
-use crate::host;
+use crate::marks;
 use crate::prose::{has_any, hash, plain, split, stands};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::Path;
-
-/// Where marks are kept, one file per hash, `<hash>.json`: committed. One
-/// file each, so two branches marking different hashes never touch one file.
-pub const MARKS: &str = ".truefit/marks";
-
-/// Where marks were kept before, all in one object by hash: read while it
-/// exists, and moved into [`MARKS`] by the first `--mark`.
-const OLD_MARKS: &str = ".truefit/promises.json";
 
 /// The checks a promise may name, from the cheapest.
 const LADDER: [&str; 4] = ["test", "contract", "sim", "model"];
@@ -172,14 +164,14 @@ pub fn faults(config: &Config) -> Vec<Value> {
 }
 
 /// `truefit promise [--mark <hash> <promise|not> ... [--why <reason>]]`.
-pub fn run(root: &Path, marks: &[&str], why: Option<&str>) -> Result<(Value, bool), Vec<Value>> {
+pub fn run(root: &Path, pairs: &[&str], why: Option<&str>) -> Result<(Value, bool), Vec<Value>> {
     let config = config::load(root)?;
     let found = sentences(root, &config);
-    if !marks.is_empty() {
+    if !pairs.is_empty() {
         let mut owed = crate::history::found(root, &config).0;
         owed.extend(crate::counterexample::found(root, &config.model));
         owed.extend(model_owed(&config));
-        mark(root, &found, &owed, marks, why)?;
+        marks::record(root, &found, &owed, pairs, why)?;
     }
     let Judged {
         promises,
@@ -400,7 +392,7 @@ pub fn same_name(a: &str, b: &str) -> bool {
 /// Of the candidates `found`, those no mark and no registered promise
 /// answers, and those marked `promise` that none registers.
 fn candidates(root: &Path, config: &Config, found: &[Value]) -> (Vec<Value>, Vec<Value>) {
-    let marks = marks(root);
+    let marks = marks::read(root);
     let says: Vec<String> = config.promise.iter().map(|p| plain(&p.says)).collect();
     let (mut unmarked, mut unregistered) = (Vec::new(), Vec::new());
     for c in found {
@@ -441,92 +433,6 @@ pub fn sentences(root: &Path, config: &Config) -> Vec<Value> {
     found
 }
 
-/// Records each `<hash> <promise|not>` pair given to `--mark`: of a
-/// candidate, or (`not`, with `why`) of a task the history owes.
-fn mark(
-    root: &Path,
-    found: &[Value],
-    owed: &[Value],
-    pairs: &[&str],
-    why: Option<&str>,
-) -> Result<(), Vec<Value>> {
-    let mut marks = serde_json::Map::new();
-    let mut faults = Vec::new();
-    for pair in pairs.chunks(2) {
-        let (hash, mark) = (pair[0], pair.get(1).copied().unwrap_or(""));
-        let candidate = found.iter().find(|c| c["hash"] == hash);
-        let task = owed.iter().find(|t| t["evidence"]["hash"] == hash);
-        match (candidate, task, mark, why) {
-            (Some(c), _, "promise" | "not", _) => {
-                let mut m = json!({"mark": mark, "sentence": c["sentence"], "source": c["source"]});
-                if let Some(why) = why {
-                    m["why"] = why.into();
-                }
-                marks.insert(hash.into(), m);
-            }
-            (_, Some(t), "not", Some(why)) if !why.trim().is_empty() => {
-                marks.insert(
-                    hash.into(),
-                    json!({"mark": mark, "why": why, "kind": t["kind"], "summary": t["summary"]}),
-                );
-            }
-            (_, Some(t), _, _) => faults.push(fault(
-                format!("`{hash}` is a {} task, marked only `not` with its `--why`", t["kind"].as_str().unwrap_or("")),
-                "do the task's steps, or mark it `not` with `--why \"<reason>\"`",
-            )),
-            (None, None, _, _) => faults.push(fault(
-                format!("`{hash}` is no candidate's hash, nor a task's"),
-                "mark a hash `truefit promise` or `truefit next` lists: the sentence or the history may have changed since",
-            )),
-            _ => faults.push(fault(
-                format!("`{mark}` is no mark"),
-                "mark each candidate `promise` or `not`",
-            )),
-        }
-    }
-    if !faults.is_empty() {
-        return Err(faults);
-    }
-    // The old file's marks move where no file holds their hash yet; the
-    // new ones are written over any.
-    let file = |hash: &str| format!("{MARKS}/{hash}.json");
-    let old = host::read(root, OLD_MARKS);
-    let moved = old.as_object().into_iter().flatten();
-    let moved = moved.filter(|(hash, _)| !root.join(file(hash)).exists());
-    for (hash, m) in moved.collect::<Vec<_>>().into_iter().chain(&marks) {
-        host::save(root, &file(hash), m)?;
-    }
-    if root.join(OLD_MARKS).exists() {
-        std::fs::remove_file(root.join(OLD_MARKS)).map_err(|e| {
-            vec![fault(
-                format!("cannot remove {OLD_MARKS}: {e}"),
-                format!("remove it: its marks are in {MARKS}/ now"),
-            )]
-        })?;
-    }
-    Ok(())
-}
-
-/// Every mark, by hash: each file of [`MARKS`] over the old [`OLD_MARKS`]
-/// while it exists. The one reader of marks.
-pub fn marks(root: &Path) -> Value {
-    let mut marks = match host::read(root, OLD_MARKS) {
-        Value::Object(m) => m,
-        _ => serde_json::Map::new(),
-    };
-    let files = std::fs::read_dir(root.join(MARKS)).into_iter().flatten();
-    for name in files.flatten().map(|e| e.file_name()) {
-        let name = name.to_string_lossy();
-        if let Some(hash) = name.strip_suffix(".json") {
-            let m = host::read(root, &format!("{MARKS}/{name}"));
-            if m.is_object() {
-                marks.insert(hash.into(), m);
-            }
-        }
-    }
-    Value::Object(marks)
-}
-
 /// The `model-owed` task, marked or not: in a repo with no `[[model]]`, the
 /// concurrent promises held by a check cheaper than `sim` and `model`, but
 /// for those whose `why` says no order can break them (`why_forever`);
@@ -548,7 +454,7 @@ fn model_owed(config: &Config) -> Option<Value> {
         "summary": format!("{} promises of what runs at once or out of order are held by cheaper checks, and the repo has no model: {}", names.len(), names.join(", ")),
         "files": [CONFIG],
         "evidence": {"promises": names, "hash": hash},
-        "steps": format!("Each promise in `evidence` is about an order the system does not choose (`truefit --help`, \"What to model\"), and no model checks it. Write the smallest model of the order they are about: one action per indivisible step, the faults as actions of their own, the promises as invariants by their names (pstack's `/create-formal-verification-skill` writes one, where it is installed). Declare it as a [[model]] in {CONFIG}, give each promise `check` `sim` and `model <name>` (or keep its cheaper check with a `why` that ends), and back it (`truefit next`: `unbacked-model`). When no order can break any of them (each step runs alone under one lock, a single thread), mark the task: `truefit promise --mark {hash} not --why \"<why no order can break any of them>\"`; it is asked again when a new promise of the kind is registered. Commit {CONFIG} and {MARKS}."),
+        "steps": format!("Each promise in `evidence` is about an order the system does not choose (`truefit --help`, \"What to model\"), and no model checks it. Write the smallest model of the order they are about: one action per indivisible step, the faults as actions of their own, the promises as invariants by their names (pstack's `/create-formal-verification-skill` writes one, where it is installed). Declare it as a [[model]] in {CONFIG}, give each promise `check` `sim` and `model <name>` (or keep its cheaper check with a `why` that ends), and back it (`truefit next`: `unbacked-model`). When no order can break any of them (each step runs alone under one lock, a single thread), mark the task: `truefit promise --mark {hash} not --why \"<why no order can break any of them>\"`; it is asked again when a new promise of the kind is registered. Commit {CONFIG} and {}.", marks::DIR),
         "accept": "truefit promise",
     }))
 }
@@ -564,9 +470,9 @@ pub fn tasks(root: &Path, config: &Config) -> Result<Vec<Value>, Vec<Value>> {
         tasks.push(json!({
             "kind": "unregistered-promise",
             "summary": format!("{} candidate promises unmarked, {} marked and not registered", unmarked.len(), unregistered.len()),
-            "files": [CONFIG, MARKS],
+            "files": [CONFIG, marks::DIR],
             "evidence": {"unmarked": unmarked, "unregistered": unregistered, "sources": config.promises.sources},
-            "steps": format!("For each `unmarked` candidate, read its sentence where it stands (`source`) and mark it: `promise` when it is a promise the system makes about its own behaviour that a run could break (what it never, always, at most, only, within, exactly once does), `not` when it is not (a description, a promise of another system, advice to the reader). Mark them with `truefit promise --mark <hash> promise|not [<hash> <mark>]...`. For each marked `promise` (and each `unregistered`), declare a [[promise]] in {CONFIG}: `name` its invariant as the code, the simulation and the model name it, `says` the sentence (or its part that is the promise) quoted, `source` its file and line, and `check` from the cheapest rung that keeps it (`rung`: one about what runs at once or in an order the system does not choose needs `sim` and `model`); or `kept = \"<why it is not checked>\"`. Commit {CONFIG} and {MARKS}."),
+            "steps": format!("For each `unmarked` candidate, read its sentence where it stands (`source`) and mark it: `promise` when it is a promise the system makes about its own behaviour that a run could break (what it never, always, at most, only, within, exactly once does), `not` when it is not (a description, a promise of another system, advice to the reader). Mark them with `truefit promise --mark <hash> promise|not [<hash> <mark>]...`. For each marked `promise` (and each `unregistered`), declare a [[promise]] in {CONFIG}: `name` its invariant as the code, the simulation and the model name it, `says` the sentence (or its part that is the promise) quoted, `source` its file and line, and `check` from the cheapest rung that keeps it (`rung`: one about what runs at once or in an order the system does not choose needs `sim` and `model`); or `kept = \"<why it is not checked>\"`. Commit {CONFIG} and {}.", marks::DIR),
             "accept": "truefit promise",
         }));
     }
@@ -633,11 +539,7 @@ pub fn tasks(root: &Path, config: &Config) -> Result<Vec<Value>, Vec<Value>> {
             "accept": "truefit promise",
         }));
     }
-    let marks = marks(root);
-    tasks.extend(
-        model_owed(config)
-            .filter(|t| marks[t["evidence"]["hash"].as_str().unwrap_or("")]["mark"] != "not"),
-    );
+    tasks.extend(marks::unanswered(root, model_owed(config)));
     Ok(tasks)
 }
 

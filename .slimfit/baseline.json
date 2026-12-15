@@ -1,16 +1,24 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 5003,
-      "test_lines": 5310,
-      "tests": 109,
+      "prod_lines": 5007,
+      "test_lines": 5284,
+      "tests": 108,
       "failures": 0,
       "test_seconds": 0.012,
-      "covered_lines": 3992,
+      "covered_lines": 3991,
       "uncovered_lines": 0
     }
   },
-  "loosened": [],
+  "loosened": [
+    {
+      "suite": "rust",
+      "metric": "survived_mutants",
+      "from": 0.0,
+      "to": 1.0,
+      "reason": "tlc.rs run: elapsed > limit to >= differs only where the clock reads the limit to the nanosecond, and then by one 20 ms poll: no test can tell them apart, and the comparison is needed."
+    }
+  ],
   "kept": [
     {
       "suite": "rust",
@@ -134,20 +142,6 @@
       "test": "truefit::cli::a_real_run_whose_record_cannot_be_written_fails",
       "hash": "5b019f5626fc6e1e",
       "reason": "Asserts a record that cannot be written fails contract --real and the default compare; the other test asserts a stand-in binary that cannot run; different setups and outcomes"
-    },
-    {
-      "suite": "rust",
-      "test": "truefit::cli::a_reject_trace_that_ends_owing_breaks_a_leads_to_property_and_backs_its_promise",
-      "kind": "slow-test",
-      "seconds": 4.233,
-      "suite_seconds": 37.546,
-      "reason": "Its time is real TLC: 10 JVM runs (~0.4 s CPU each, already C1 + CDS, a 3-state model). Owing run: model, accept trace (needed for the promise's 'checked'), reject trace vs Next, vs the config's invariants and properties together, then each property alone (Sane, which holds, skipped; Moves named): the loop that names the first broken temporal property. Served-late run: a second truefit model (model + accept, unavoidable: --trace checks Next only), reject vs Next and vs properties, which breaks none. Each run checks a distinct branch against the real TLC."
-    },
-    {
-      "suite": "rust",
-      "test": "truefit::cli::a_reject_trace_whose_step_breaks_an_action_property_breaks_it",
-      "hash": "255d30a20ac2c152",
-      "reason": "Its one assertion, a reject trace breaking an action property ([][A => B]_vars, a PROPERTY) named in breaks at its step, maps to none in the sample test: the sample's AppliedOnce is an invariant, so that test never reads an action property's violation (truefit#109). Folding one into the shared sample model changes what the sample and its test check."
     },
     {
       "suite": "rust",
@@ -313,6 +307,27 @@
       "test": "truefit::bin/truefit::tlc::tests::a_value_tlc_wraps_stays_its_variables_even_where_it_holds_an_equals_sign",
       "hash": "d00fed30eb143f4e",
       "reason": "Asserts a value TLC wraps over lines, holding ' = ', stays one variable; the other test's output has no wrapped value, and folding it in would hide which parse behaviour failed, for 0.003s"
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::cli::model_checks_the_sample_with_the_pinned_tlc_two_at_once_each_in_its_own_temp_dir_and_names_a_broken_property",
+      "hash": "bc02ab285561d95f",
+      "reason": "No assertion maps to the action-property test: that one asserts only a PROPERTY named in breaks at its step, on its own Line spec. This one asserts on the queue sample two runs at once leaving a shared temp dir untouched, TLC's states and depth, the default limit, the record, the design's bug with its behaviour, and a spec TLC cannot parse. A merge would pay both models' TLC runs anyway and hide which behaviour failed."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::host::tests::a_scratch_dir_goes_with_all_in_it_as_it_drops",
+      "hash": "39b782071ba088db",
+      "reason": "Its one assertion, that a scratch directory is gone with the nested files in it once it drops, maps to none: explore_refuses_a_model only uses a scratch directory for its truefit.toml and asserts a fault's words. Folding it there would hide a host fact in a model test, to save 0.004 s."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::cli::a_reject_trace_breaks_a_leads_to_property_at_its_end_and_an_action_property_at_its_step",
+      "kind": "slow-test",
+      "hash": "1b9b180c6c98945e",
+      "seconds": 4.3629999999999995,
+      "suite_seconds": 32.839,
+      "reason": "Its time is 12 real TLC runs on a 3-state model, already C1 and CDS. First check: the model, its accept trace, an owing reject trace (its steps, its properties together, then Sane and Moves alone to name the first broken) and one whose step breaks an action property (its steps, its properties). Second check: a run served late, which breaks none. Each is a verdict only the real TLC gives; the action property's own test is merged in, which spared its model and accept runs."
     }
   ],
   "kept_files": [
@@ -331,14 +346,6 @@
       "commits_90d": 24,
       "commits_total": 24,
       "reason": "Deep enough, one landing after truefit#62 moved TLC (install, JVM, run, output, TLA+ values) into tlc.rs. Its interface is seven items (Model, faults, run, unbacked, unreached, files, tasks, plus TRACES) over what a model means to truefit: the [[model]] declaration and its faults, a check backed by committed accept/reject traces run on a bounded pool, the trace module built from records, the inputs digest and record that back a promise, and stale-model tasks. Callers (config, promise, history, next, main) use only those. The only test reaches nothing private but a serde default. The 631 lines are the policy those functions decide. Moving the job pool or the trace-module builder out would add a seam with a single caller and deepen nothing. The 25 commits are mostly the split itself and the features it now hides."
-    },
-    {
-      "suite": "rust",
-      "file": "src/promise.rs",
-      "prod_lines": 360,
-      "commits_90d": 19,
-      "commits_total": 19,
-      "reason": "Deep enough. Its interface is what config, main, next, kept, history, sim and model need of a promise and no more: the [promises] and [[promise]] declarations (Sources, Promise with checks()), their faults, run, tasks, MARKS and same_name; each caller uses one or two. Behind it is the policy of what a promise is to truefit: the check ladder, the concurrent rule needing sim and model, status (kept/unchecked/unreached/unbacked/checked) from sim, model, contract and kept, the candidate sentences in English, Chinese and Japanese, their marks, and the tasks next lists. The 360 lines are that policy and its agent-facing prose. It was already cut where it had a separable concept: prose (sentences, words, hash) and kept (a kept promise's end and grace) live in their own modules. Promise's kept_* fields are pub only for kept.rs, and a nested Kept struct would need serde(flatten), which deny_unknown_fields refuses. The one unit test reaches nothing private but the word lists, against prose::has_any. The 19 commits are features (CJK candidates, kept ends, unbacked models) and the splits themselves, not churn of one seam."
     },
     {
       "suite": "rust",
@@ -411,6 +418,22 @@
       "commits_90d": 5,
       "commits_total": 5,
       "reason": "Already deep: one entry, run(root), hides the survey, each stand-in's case run, staleness, promise judging and the report's shape behind one call main makes; it reuses contract's and promise's code rather than duplicating it, and its 5 commits followed changes in those modules. Splitting its report-building into helpers would add shallow pass-throughs"
+    },
+    {
+      "suite": "rust",
+      "file": "src/prose.rs",
+      "prod_lines": 144,
+      "commits_90d": 5,
+      "commits_total": 5,
+      "reason": "Deep enough: five pure functions (split, stands, has_any, plain, hash) over how a Markdown text reads as sentences in three scripts: fences, lists, tables, quotes, wraps, full-width marks, whole-word matching. promise and history use them and know none of it, and no function passes through. split and stands stay two: one cuts sentences, the other finds one across wraps and items in a paragraph. Tests go through the interface."
+    },
+    {
+      "suite": "rust",
+      "file": "src/promise.rs",
+      "prod_lines": 467,
+      "commits_90d": 37,
+      "commits_total": 37,
+      "reason": "Deep enough once marks are a module of their own (src/marks.rs). What is left is one concept: the [[promise]] and [promises] declarations and their faults, the check ladder, a promise's status and why, the candidates in the docs, and the tasks and next those give. Callers use one or two of judge, run, tasks, faults, sentences and same_name. Much of its length is the steps and next texts agents read, beside the status each answers."
     }
   ],
   "kept_spans": [
@@ -457,12 +480,18 @@
       "metric": "uncovered_lines",
       "level": 36.0,
       "reason": "The rise (13 -> 36) came from truefit#93 and #99 and was already cured by truefit#104 (fe76e24: tests for model --config's refusals and passes/broken arms, the marks reader's edge cases); the last two landings (d0739c5, a96339a) measure 13 again, the reference level. The 36 median is that cure's lag over the 5-landing window. The 13 lines left are host-only fault paths in src/model.rs (scratch-dir write faults in check_config/check_trace, a trace killed at its limit, a rerun's error path), kept as spans or of the same kind; no fast test asserts them without injecting the filesystem."
+    },
+    {
+      "suite": "rust",
+      "metric": "test_seconds",
+      "level": 35.896,
+      "reason": "The rise bought checks against the real TLC: kept counterexamples, a PROPERTY broken by a reject trace (~> and action properties), and the tests of check, targets and real runs bound to their inputs. Lowered first: the action-property test merged into the leads-to one, and two of the counterexample test's checks on a stand-in TLC, 40.6 s to 32.8 s measured on one host."
     }
   ],
   "measured": {
     "rust": {
       "uncovered_lines": 13,
-      "test_seconds": 35.896
+      "test_seconds": 32.839
     }
   }
 }
