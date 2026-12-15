@@ -1,16 +1,24 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 5003,
-      "test_lines": 5310,
-      "tests": 109,
+      "prod_lines": 5007,
+      "test_lines": 5284,
+      "tests": 108,
       "failures": 0,
       "test_seconds": 0.012,
-      "covered_lines": 3992,
+      "covered_lines": 3991,
       "uncovered_lines": 0
     }
   },
-  "loosened": [],
+  "loosened": [
+    {
+      "suite": "rust",
+      "metric": "survived_mutants",
+      "from": 0.0,
+      "to": 1.0,
+      "reason": "tlc.rs run: elapsed > limit to >= differs only where the clock reads the limit to the nanosecond, and then by one 20 ms poll: no test can tell them apart, and the comparison is needed."
+    }
+  ],
   "kept": [
     {
       "suite": "rust",
@@ -134,20 +142,6 @@
       "test": "truefit::cli::a_real_run_whose_record_cannot_be_written_fails",
       "hash": "5b019f5626fc6e1e",
       "reason": "Asserts a record that cannot be written fails contract --real and the default compare; the other test asserts a stand-in binary that cannot run; different setups and outcomes"
-    },
-    {
-      "suite": "rust",
-      "test": "truefit::cli::a_reject_trace_that_ends_owing_breaks_a_leads_to_property_and_backs_its_promise",
-      "kind": "slow-test",
-      "seconds": 4.233,
-      "suite_seconds": 37.546,
-      "reason": "Its time is real TLC: 10 JVM runs (~0.4 s CPU each, already C1 + CDS, a 3-state model). Owing run: model, accept trace (needed for the promise's 'checked'), reject trace vs Next, vs the config's invariants and properties together, then each property alone (Sane, which holds, skipped; Moves named): the loop that names the first broken temporal property. Served-late run: a second truefit model (model + accept, unavoidable: --trace checks Next only), reject vs Next and vs properties, which breaks none. Each run checks a distinct branch against the real TLC."
-    },
-    {
-      "suite": "rust",
-      "test": "truefit::cli::a_reject_trace_whose_step_breaks_an_action_property_breaks_it",
-      "hash": "255d30a20ac2c152",
-      "reason": "Its one assertion, a reject trace breaking an action property ([][A => B]_vars, a PROPERTY) named in breaks at its step, maps to none in the sample test: the sample's AppliedOnce is an invariant, so that test never reads an action property's violation (truefit#109). Folding one into the shared sample model changes what the sample and its test check."
     },
     {
       "suite": "rust",
@@ -482,7 +476,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 13,
-      "test_seconds": 35.896
+      "test_seconds": 32.839
     }
   }
 }
