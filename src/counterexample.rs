@@ -120,7 +120,7 @@ pub fn rerun(root: &Path, k: &Kept, r: &Value) -> Result<Value, Vec<Value>> {
             report[f] = v.clone();
         }
     }
-    let mark = &crate::promise::marks(root)[&k.hash];
+    let mark = &crate::marks::read(root)[&k.hash];
     if mark["mark"] == "not" {
         report["mark"] = "not".into();
         report["why"] = mark["why"].clone();
@@ -154,8 +154,5 @@ pub fn found(root: &Path, models: &[Model]) -> Vec<Value> {
 
 /// The tasks of `found` that no `not` mark answers.
 pub fn tasks(root: &Path, models: &[Model]) -> Vec<Value> {
-    let marks = crate::promise::marks(root);
-    let mut tasks = found(root, models);
-    tasks.retain(|t| marks[t["evidence"]["hash"].as_str().unwrap_or("")]["mark"] != "not");
-    tasks
+    crate::marks::unanswered(root, found(root, models))
 }

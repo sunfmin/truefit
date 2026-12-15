@@ -4,7 +4,8 @@
 
 use crate::config::{CONFIG, Config};
 use crate::host;
-use crate::promise::{MARKS, same_name};
+use crate::marks;
+use crate::promise::same_name;
 use crate::prose::{has_any, hash};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -16,9 +17,8 @@ const FIX: &str = "fix, fixes, fixed, fixing, bug, bugs, race, races, racy, dupl
 /// The tasks the history owes that no `not` mark answers, and notes on
 /// what was not looked for.
 pub fn tasks(root: &Path, config: &Config) -> (Vec<Value>, Vec<String>) {
-    let marks = crate::promise::marks(root);
-    let (mut owed, mut notes) = found(root, config);
-    owed.retain(|t| marks[t["evidence"]["hash"].as_str().unwrap_or("")]["mark"] != "not");
+    let (owed, mut notes) = found(root, config);
+    let mut owed = marks::unanswered(root, owed);
     // Only a model's `covers` or the simulation's code can cover a file:
     // without either, the task could end only in a `not` mark.
     let often = owed.iter().filter(|t| t["kind"] == "fixed-often").count();
@@ -176,7 +176,7 @@ fn fixed_often(root: &Path, config: &Config) -> Option<Vec<Value>> {
             "summary": format!("{file} was changed by {n} fixes in {days} days, and no registered promise's check covers it"),
             "files": [file, CONFIG],
             "evidence": {"file": file, "fixes": n, "commits": commits, "history_days": days, "hash": hash},
-            "steps": format!("Read each fix's commits (`git show <commit>`) where they change {file}: what did the fixes make the system keep that it broke before (an order of steps, at most once, a state it must never reach)? When they keep a promise, find the sentence that makes it (SPEC, README, ADRs; write one where none does) and register it as a [[promise]] in {CONFIG}, its checks from the ladder (`truefit --help`), and tie the check to this file: a `model`'s `covers` naming the functions it stands for, or `[sim] code` holding the file. When the fixes keep no promise (unrelated slips, a build, a message), or the promise's check is a `test` or `contract` (whose code truefit cannot see), mark it: `truefit promise --mark {hash} not --why \"<why: the promise it is, or why none>\"`; it is asked again when a new fix changes {file}. Commit {CONFIG} and {MARKS}."),
+            "steps": format!("Read each fix's commits (`git show <commit>`) where they change {file}: what did the fixes make the system keep that it broke before (an order of steps, at most once, a state it must never reach)? When they keep a promise, find the sentence that makes it (SPEC, README, ADRs; write one where none does) and register it as a [[promise]] in {CONFIG}, its checks from the ladder (`truefit --help`), and tie the check to this file: a `model`'s `covers` naming the functions it stands for, or `[sim] code` holding the file. When the fixes keep no promise (unrelated slips, a build, a message), or the promise's check is a `test` or `contract` (whose code truefit cannot see), mark it: `truefit promise --mark {hash} not --why \"<why: the promise it is, or why none>\"`; it is asked again when a new fix changes {file}. Commit {CONFIG} and {}.", marks::DIR),
             "accept": "truefit promise",
         })));
     }
@@ -206,7 +206,7 @@ fn failing_seeds(root: &Path, config: &Config) -> Vec<Value> {
             "summary": format!("kept seed {} breaks invariant {inv}, which no registered promise names", seeds.join(", ")),
             "files": files,
             "evidence": {"invariant": inv, "seeds": seeds, "hash": hash},
-            "steps": format!("Invariant `{inv}` fails on a kept seed: which promise of the system does it check? Find the sentence that makes it (SPEC, README, ADRs; write one where none does) and register it as a [[promise]] in {CONFIG} named `{inv}`, its checks from the ladder (`truefit --help`); or, when a registered promise is the one it checks, name the invariant by that promise's name in the simulation (and the model). So the seed's fix is tied to the promise it keeps. When the invariant is no promise of the system (a check of the simulation's own), mark it: `truefit promise --mark {hash} not --why \"<why>\"`. Commit {CONFIG} and {MARKS}."),
+            "steps": format!("Invariant `{inv}` fails on a kept seed: which promise of the system does it check? Find the sentence that makes it (SPEC, README, ADRs; write one where none does) and register it as a [[promise]] in {CONFIG} named `{inv}`, its checks from the ladder (`truefit --help`); or, when a registered promise is the one it checks, name the invariant by that promise's name in the simulation (and the model). So the seed's fix is tied to the promise it keeps. When the invariant is no promise of the system (a check of the simulation's own), mark it: `truefit promise --mark {hash} not --why \"<why>\"`. Commit {CONFIG} and {}.", marks::DIR),
             "accept": "truefit promise",
         })
     }).collect()
