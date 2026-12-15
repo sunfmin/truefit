@@ -1634,9 +1634,12 @@ fn a_model_holds_its_committed_traces_an_accept_allowed_and_a_reject_that_breaks
 /// A config's PROPERTY is broken by a reject trace read as the whole run:
 /// its records, then nothing more. `Moves` (`~>`) breaks where the run ends
 /// owing, and so backs its promise; a run that meets it before its end,
-/// fair to its last record, breaks nothing.
+/// fair to its last record, breaks nothing. `OneAtATime`, an action property
+/// (`[][A => B]_vars`), breaks at the step that breaks it, read as an
+/// invariant's violation. Both traces in one check, so the model's own run
+/// and its accept trace's are paid once.
 #[test]
-fn a_reject_trace_that_ends_owing_breaks_a_leads_to_property_and_backs_its_promise() {
+fn a_reject_trace_breaks_a_leads_to_property_at_its_end_and_an_action_property_at_its_step() {
     let dir = config(
         "property",
         "[[model]]\nname = \"line\"\nspec = \"Line.tla\"\nconfig = \"Line.cfg\"\nlimit = 60\ncommit = \"x\"\n\
@@ -1650,12 +1653,13 @@ fn a_reject_trace_that_ends_owing_breaks_a_leads_to_property_and_backs_its_promi
         "---- MODULE Line ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\n\
          Next == x' = (x + 1) % 3\n\
          Spec == Init /\\ [][Next]_x /\\ WF_x(Next)\nTypeOK == x \\in 0..2\n\
-         Sane == [](x \\in 0..2)\nMoves == (x = 1) ~> (x = 2)\n====\n",
+         Sane == [](x \\in 0..2)\nMoves == (x = 1) ~> (x = 2)\n\
+         OneAtATime == [][x = 0 => x' = 1]_x\n====\n",
     )
     .unwrap();
     std::fs::write(
         dir.join("Line.cfg"),
-        "SPECIFICATION Spec\nINVARIANT TypeOK\nPROPERTY Sane Moves\n",
+        "SPECIFICATION Spec\nINVARIANT TypeOK\nPROPERTY Sane Moves OneAtATime\n",
     )
     .unwrap();
     let traces = dir.join(".truefit/traces/line");
@@ -1671,17 +1675,28 @@ fn a_reject_trace_that_ends_owing_breaks_a_leads_to_property_and_backs_its_promi
     std::fs::write(traces.join("accept/served.jsonl"), run(&[1, 2, 0])).unwrap();
     // Asked, then dropped: no step of the model, and the run ends owing.
     std::fs::write(traces.join("reject/dropped.jsonl"), run(&[1, 0])).unwrap();
+    // Back to 0 and on to 2: the third record skips 1.
+    std::fs::write(traces.join("reject/skips.jsonl"), run(&[1, 0, 2])).unwrap();
     let (code, out) = truefit_c1_in(&dir, &["model", "line"]);
     assert_eq!(code, Some(0), "{out:#}");
-    let reject = &out["models"][0]["traces"]["reject"][0];
-    assert_eq!(
-        (&reject["result"], &reject["breaks"], &reject["breaks_at"]),
-        (&"disallowed".into(), &"Moves".into(), &2.into()),
-        "{out:#}"
-    );
+    for (i, (what, breaks, at)) in [
+        ("a run that ends owing", "Moves", 2),
+        ("a step that breaks an action property", "OneAtATime", 3),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let reject = &out["models"][0]["traces"]["reject"][i];
+        assert_eq!(
+            (&reject["result"], &reject["breaks"], &reject["breaks_at"]),
+            (&"disallowed".into(), &breaks.into(), &at.into()),
+            "{what}: {out:#}"
+        );
+    }
     let (_, out) = truefit_in(&dir, &["promise"]);
     assert_eq!(out["promises"][0]["status"], "checked", "{out:#}");
     // Dropped, asked again and served before its end: it owes nothing.
+    std::fs::remove_file(traces.join("reject/skips.jsonl")).unwrap();
     std::fs::write(traces.join("reject/dropped.jsonl"), run(&[1, 0, 1, 2])).unwrap();
     let (code, out) = truefit_c1_in(&dir, &["model", "line"]);
     assert_eq!(code, Some(1), "{out:#}");
@@ -1692,55 +1707,6 @@ fn a_reject_trace_that_ends_owing_breaks_a_leads_to_property_and_backs_its_promi
             .as_str()
             .unwrap()
             .contains("breaks none"),
-        "{out:#}"
-    );
-    std::fs::remove_dir_all(&dir).unwrap();
-}
-
-/// An action property (`[][A => B]_vars`) is broken by a reject trace whose
-/// step breaks it, read as an invariant's violation: `breaks` names it, at
-/// that step.
-#[test]
-fn a_reject_trace_whose_step_breaks_an_action_property_breaks_it() {
-    let dir = config(
-        "action-property",
-        "[[model]]\nname = \"line\"\nspec = \"Line.tla\"\nconfig = \"Line.cfg\"\nlimit = 60\ncommit = \"x\"\ncovers = [{ action = \"Next\", file = \"c\", function = \"f\" }]\n\
-         [model.trace]\nx = \"r.state.x\"\n",
-    );
-    std::fs::write(
-        dir.join("Line.tla"),
-        "---- MODULE Line ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\n\
-         Next == x' = (x + 1) % 3\n\
-         Spec == Init /\\ [][Next]_x\nTypeOK == x \\in 0..2\n\
-         OneAtATime == [][x = 0 => x' = 1]_x\n====\n",
-    )
-    .unwrap();
-    std::fs::write(
-        dir.join("Line.cfg"),
-        "SPECIFICATION Spec\nINVARIANT TypeOK\nPROPERTY OneAtATime\n",
-    )
-    .unwrap();
-    let traces = dir.join(".truefit/traces/line");
-    for kind in ["accept", "reject"] {
-        std::fs::create_dir_all(traces.join(kind)).unwrap();
-    }
-    std::fs::write(
-        traces.join("accept/steps.jsonl"),
-        "{\"step\":1,\"state\":{\"x\":1}}\n{\"step\":2,\"state\":{\"x\":2}}\n",
-    )
-    .unwrap();
-    // From 1 to 2, then back to 0 and on to 2: the third record skips 1.
-    std::fs::write(
-        traces.join("reject/skips.jsonl"),
-        "{\"step\":1,\"state\":{\"x\":1}}\n{\"step\":2,\"state\":{\"x\":0}}\n{\"step\":3,\"state\":{\"x\":2}}\n",
-    )
-    .unwrap();
-    let (code, out) = truefit_c1_in(&dir, &["model", "line"]);
-    assert_eq!(code, Some(0), "{out:#}");
-    let reject = &out["models"][0]["traces"]["reject"][0];
-    assert_eq!(
-        (&reject["result"], &reject["breaks"], &reject["breaks_at"]),
-        (&"disallowed".into(), &"OneAtATime".into(), &3.into()),
         "{out:#}"
     );
     std::fs::remove_dir_all(&dir).unwrap();
