@@ -423,6 +423,14 @@
       "commits_90d": 5,
       "commits_total": 5,
       "reason": "Already deep: one entry, run(root), hides the survey, each stand-in's case run, staleness, promise judging and the report's shape behind one call main makes; it reuses contract's and promise's code rather than duplicating it, and its 5 commits followed changes in those modules. Splitting its report-building into helpers would add shallow pass-throughs"
+    },
+    {
+      "suite": "rust",
+      "file": "src/prose.rs",
+      "prod_lines": 144,
+      "commits_90d": 5,
+      "commits_total": 5,
+      "reason": "Deep enough: five pure functions (split, stands, has_any, plain, hash) over how a Markdown text reads as sentences in three scripts: fences, lists, tables, quotes, wraps, full-width marks, whole-word matching. promise and history use them and know none of it, and no function passes through. split and stands stay two: one cuts sentences, the other finds one across wraps and items in a paragraph. Tests go through the interface."
     }
   ],
   "kept_spans": [
