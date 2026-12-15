@@ -1814,7 +1814,22 @@ fn a_counterexample_beyond_the_committed_config_is_kept_rerun_and_asked_for_unti
     assert_ne!(code, Some(2), "{out:#}");
     let (_, out) = truefit_in(&dir, &["next", "--all"]);
     assert_eq!(out["counts"], serde_json::json!({}), "{out:#}");
-    let (_, out) = truefit_c1_in(&dir, &["model"]);
+    // What a mark changes is truefit's report, so a stand-in TLC answers here
+    // as the real one just did: the committed config passes, the kept one fails.
+    let on_stand_in = |java: &str, args: &[&str]| {
+        answer(
+            Command::new(env!("CARGO_BIN_EXE_truefit"))
+                .args(args)
+                .current_dir(&dir)
+                .env("PATH", stand_in_java(&dir, java)),
+        )
+    };
+    let (_, out) = on_stand_in(
+        "case \"$*\" in\n\
+         *TruefitConfig.cfg*) printf 'Error: Invariant Small is violated.\\nState 1: <Initial predicate>\\nx = 4\\n' ;;\n\
+         *) echo 'Model checking completed. No error has been found.' ;;\nesac\n",
+        &["model"],
+    );
     assert_eq!(
         out["models"][0]["counterexamples"][0]["mark"], "not",
         "{out:#}"
@@ -1864,16 +1879,11 @@ fn a_counterexample_beyond_the_committed_config_is_kept_rerun_and_asked_for_unti
             .contains("passes under Deep.cfg too"),
         "{out:#}"
     );
-    // A config TLC cannot finish within the limit says so.
-    std::fs::write(dir.join("Count.tla"), spec("")).unwrap();
-    std::fs::write(
-        dir.join("Far.cfg"),
-        cfg(100_000_000).replace("INVARIANT Small\n", ""),
-    )
-    .unwrap();
-    let (code, out) = truefit_c1_in(
-        &dir,
-        &["model", "count", "--config", "Far.cfg", "--limit", "1"],
+    // A config TLC cannot finish within the limit says so (that a real TLC is
+    // killed at its limit, the past-its-limit test holds).
+    let (code, out) = on_stand_in(
+        "exec sleep 60\n",
+        &["model", "count", "--config", "Deep.cfg", "--limit", "1"],
     );
     assert_eq!(
         (code, &out["model"]["result"]),
