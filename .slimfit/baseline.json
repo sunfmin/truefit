@@ -313,6 +313,12 @@
       "test": "truefit::bin/truefit::tlc::tests::a_value_tlc_wraps_stays_its_variables_even_where_it_holds_an_equals_sign",
       "hash": "d00fed30eb143f4e",
       "reason": "Asserts a value TLC wraps over lines, holding ' = ', stays one variable; the other test's output has no wrapped value, and folding it in would hide which parse behaviour failed, for 0.003s"
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::cli::model_checks_the_sample_with_the_pinned_tlc_two_at_once_each_in_its_own_temp_dir_and_names_a_broken_property",
+      "hash": "bc02ab285561d95f",
+      "reason": "No assertion maps to the action-property test: that one asserts only a PROPERTY named in breaks at its step, on its own Line spec. This one asserts on the queue sample two runs at once leaving a shared temp dir untouched, TLC's states and depth, the default limit, the record, the design's bug with its behaviour, and a spec TLC cannot parse. A merge would pay both models' TLC runs anyway and hide which behaviour failed."
     }
   ],
   "kept_files": [
