@@ -319,6 +319,12 @@
       "test": "truefit::cli::model_checks_the_sample_with_the_pinned_tlc_two_at_once_each_in_its_own_temp_dir_and_names_a_broken_property",
       "hash": "bc02ab285561d95f",
       "reason": "No assertion maps to the action-property test: that one asserts only a PROPERTY named in breaks at its step, on its own Line spec. This one asserts on the queue sample two runs at once leaving a shared temp dir untouched, TLC's states and depth, the default limit, the record, the design's bug with its behaviour, and a spec TLC cannot parse. A merge would pay both models' TLC runs anyway and hide which behaviour failed."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::bin/truefit::host::tests::a_scratch_dir_goes_with_all_in_it_as_it_drops",
+      "hash": "39b782071ba088db",
+      "reason": "Its one assertion, that a scratch directory is gone with the nested files in it once it drops, maps to none: explore_refuses_a_model only uses a scratch directory for its truefit.toml and asserts a fault's words. Folding it there would hide a host fact in a model test, to save 0.004 s."
     }
   ],
   "kept_files": [
