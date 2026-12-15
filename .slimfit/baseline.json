@@ -480,6 +480,12 @@
       "metric": "uncovered_lines",
       "level": 36.0,
       "reason": "The rise (13 -> 36) came from truefit#93 and #99 and was already cured by truefit#104 (fe76e24: tests for model --config's refusals and passes/broken arms, the marks reader's edge cases); the last two landings (d0739c5, a96339a) measure 13 again, the reference level. The 36 median is that cure's lag over the 5-landing window. The 13 lines left are host-only fault paths in src/model.rs (scratch-dir write faults in check_config/check_trace, a trace killed at its limit, a rerun's error path), kept as spans or of the same kind; no fast test asserts them without injecting the filesystem."
+    },
+    {
+      "suite": "rust",
+      "metric": "test_seconds",
+      "level": 35.896,
+      "reason": "The rise bought checks against the real TLC: kept counterexamples, a PROPERTY broken by a reject trace (~> and action properties), and the tests of check, targets and real runs bound to their inputs. Lowered first: the action-property test merged into the leads-to one, and two of the counterexample test's checks on a stand-in TLC, 40.6 s to 32.8 s measured on one host."
     }
   ],
   "measured": {
