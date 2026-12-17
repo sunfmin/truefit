@@ -1,0 +1,7 @@
+{
+  "tree": "c39fb43ae38b29357a6ee37b4e1b01df52e87508+d1fba762150c532c",
+  "picker": "codex:01a284b7-9d6a-7830-8509-f697aa938e7c:default",
+  "author": "claude-code:4c6fda44-7a89-55fe-a4f6-ecca39e669c5:opus",
+  "none": "Every candidate hardcodes a stand-in path, and the new CLI test asserts the exact path selected for the wrapper case.",
+  "added_lines": 2
+}

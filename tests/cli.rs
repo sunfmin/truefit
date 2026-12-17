@@ -3523,6 +3523,44 @@ fn a_wrapper_is_given_each_sides_program_by_a_path_that_holds_where_the_case_run
     assert_eq!(shorter["real"]["exit"], 127, "{shorter:#}");
 }
 
+/// A wrapper kept among the stand-ins is still the wrapper: the
+/// stand-in is the word behind it, given absolute where the case runs.
+#[test]
+fn a_wrapper_under_the_stand_in_paths_is_not_the_stand_in() {
+    let dir = config(
+        "wrapper-among",
+        r#"[[standin]]
+name = "x"
+run = ["tests/standins/wrap", "tests/standins/fake-x"]
+real = ["tests/standins/wrap", "echo"]
+[[standin.case]]
+name = "c"
+args = ["hi"]
+"#,
+    );
+    std::fs::create_dir_all(dir.join("tests/standins")).unwrap();
+    for (name, body) in [
+        ("wrap", "#!/bin/sh\nexec \"$@\"\n"),
+        ("fake-x", "#!/bin/sh\necho \"fake $0 $1\"\n"),
+    ] {
+        let path = dir.join("tests/standins").join(name);
+        std::fs::write(&path, body).unwrap();
+        Command::new("chmod").arg("+x").arg(&path).status().unwrap();
+    }
+    let (_, out) = truefit_in(&dir, &["contract", "--real"]);
+    let case = &out["standins"][0]["cases"][0];
+    assert_eq!(
+        case["standin"]["stdout"], "fake tests/standins/fake-x hi\n",
+        "{out:#}"
+    );
+    let (_, out) = truefit_in(&dir, &["next", "--all"]);
+    let tasks = out["tasks"].as_array().unwrap();
+    let task = (tasks.iter())
+        .find(|t| t["kind"] == "standin-without-faults")
+        .unwrap();
+    assert_eq!(task["files"][0], "tests/standins/fake-x", "{task:#}");
+}
+
 #[test]
 fn a_version_or_ready_command_past_fact_limit_is_killed_with_its_children_and_named() {
     let dir = config(

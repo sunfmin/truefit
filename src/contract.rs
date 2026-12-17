@@ -706,7 +706,8 @@ impl Standin {
     /// program it stands in for. `run` may start with a wrapper: the stand-in
     /// is its word naming a file under `standins` (`[contract] standins`), by
     /// its path or, when one file there has that name, by its name alone (a
-    /// wrapper running it from beside itself); else `run[0]`. The real
+    /// wrapper running it from beside itself), a word past the first before
+    /// the first (a wrapper kept among the stand-ins); else `run[0]`. The real
     /// program is `real`'s word in the same place when `real` starts with the
     /// same wrapper, else `real[0]`.
     pub fn programs(&self, root: &Path, standins: &[String]) -> (String, &str) {
@@ -747,7 +748,10 @@ impl Standin {
                 _ => None,
             }
         };
-        let (at, program) = (self.run.iter().enumerate())
+        // A word past the first is behind a wrapper, which may sit among the
+        // stand-ins itself; so it is looked for first.
+        let words = (self.run.iter().enumerate()).cycle().skip(1);
+        let (at, program) = (words.take(self.run.len()))
             .find_map(|(i, w)| Some((i, named(w)?)))
             .unwrap_or((0, self.run[0].clone()));
         let same = at < self.real.len() && self.real[..at] == self.run[..at];
