@@ -328,6 +328,12 @@
       "seconds": 4.3629999999999995,
       "suite_seconds": 32.839,
       "reason": "Its time is 12 real TLC runs on a 3-state model, already C1 and CDS. First check: the model, its accept trace, an owing reject trace (its steps, its properties together, then Sane and Moves alone to name the first broken) and one whose step breaks an action property (its steps, its properties). Second check: a run served late, which breaks none. Each is a verdict only the real TLC gives; the action property's own test is merged in, which spared its model and accept runs."
+    },
+    {
+      "suite": "rust",
+      "test": "truefit::cli::a_missing_input_a_case_not_run_and_an_input_changed_mid_run_record_nothing",
+      "hash": "647f455d12818667",
+      "reason": "No assertion maps: it checks a missing input failing check, a not-run case keeping its differ record, and an input changed mid-run recording nothing; the other test checks an old digestless record is stale until rerun. Setups conflict (removed lib.sh, an added offline case, an editing real side vs. a pre-written e.json), so a merge would only fold unrelated behaviours and hide which failed."
     }
   ],
   "kept_files": [
