@@ -280,7 +280,8 @@ and prints only what the system reads of its answer): `run = ["tests/shape",
 word of `run` naming a file under the stand-in paths (`[contract] standins`
 and the default places, `truefit check`), by its path or, when
 one file there has that name, by its name alone (`"fake-git"`, for a wrapper
-that runs it from beside itself); else `run[0]`. That file is what the
+that runs it from beside itself); else `run[0]`. A wrapper may sit among the
+stand-ins itself: a word past it is the stand-in before it is. That file is what the
 contract covers and what `no_faults` hashes. The real
 program is `real`'s word in the same place when `real` starts with the same
 wrapper (else `real[0]`).
