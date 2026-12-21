@@ -168,7 +168,7 @@ impl Target {
         );
         let mut command = Command::new(&self.via[0]);
         command.args(&self.via[1..]).arg(line).current_dir(root);
-        let out = bounded(&mut command, tar.stdout, Some(Duration::from_secs(limit)))
+        let out = bounded(command, tar.stdout, Some(Duration::from_secs(limit)))
             .map_err(|TimedOut| {
                 format!(
                     "`{}` passed [contract] real_limit ({limit} s) and was killed",
