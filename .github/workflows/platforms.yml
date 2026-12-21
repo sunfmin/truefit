@@ -1,0 +1,14 @@
+name: Platforms
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  archives:
+    uses: sunfmin/homebrew-tap/.github/workflows/fit.yml@7352fb48d745479809095f4e2252c3b7ec149fa5
+    with:
+      repo: truefit
+      ref: ${{ github.sha }}

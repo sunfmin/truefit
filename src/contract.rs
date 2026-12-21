@@ -11,7 +11,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::process::Command;
 use std::time::{Duration, Instant};
 
 const PARTS: [&str; 4] = ["exit", "stdout", "stderr", "files"];
@@ -849,10 +848,21 @@ pub fn survey(root: &Path, config: &Config) -> Survey {
 /// `#!` line, or a script's source a wrapper runs (by its extension).
 fn program(path: &Path) -> bool {
     use std::io::Read;
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
     const SCRIPTS: [&str; 12] = [
         "sh", "bash", "zsh", "py", "rb", "pl", "js", "mjs", "ts", "swift", "rs", "go",
     ];
+    #[cfg(windows)]
+    let executable = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|ext| {
+            ["exe", "com", "cmd", "bat", "ps1"]
+                .iter()
+                .any(|e| ext.eq_ignore_ascii_case(e))
+        });
+    #[cfg(unix)]
     let executable = std::fs::metadata(path).is_ok_and(|m| m.permissions().mode() & 0o111 != 0);
     let mut head = [0u8; 2];
     let shebang = std::fs::File::open(path)
@@ -1124,7 +1134,7 @@ fn answer(
         .map_err(|why| format!("stand-in `{standin}` cannot be started: {why}"))?;
     }
     let fault_env = standin.map(|(_, env)| env);
-    let mut command = Command::new(&program);
+    let mut command = crate::host::program_command(&program);
     command
         .args(&words[1..])
         .args(&c.args)
@@ -1132,7 +1142,7 @@ fn answer(
         .envs(fault_env.zip(c.fault.as_deref()))
         .current_dir(&*work);
     let left = deadline.map(|d| d.saturating_duration_since(Instant::now()));
-    let out = bounded(&mut command, c.stdin.clone().into_bytes(), left)
+    let out = bounded(command, c.stdin.clone().into_bytes(), left)
         .map_err(|TimedOut| format!("`{}` was killed at its limit", program.display()))?
         .map_err(|e| format!("cannot run `{}`: {e}", program.display()))?;
     let norm = |b: &[u8]| {

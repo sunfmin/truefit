@@ -12,11 +12,22 @@ The manual is `truefit --help`, and it is the only copy.
 
 ## Install
 
+Use Homebrew on macOS (Apple silicon or Intel) or Linux (ARM64 or x86_64).
+
 ```sh
 brew install sunfmin/tap/truefit
 ```
 
-The formula's binary is universal (Apple silicon and Intel), Developer ID
+On Windows x64 or Windows 11 on ARM with x64 emulation, run these commands in PowerShell. Add the bucket once.
+
+```powershell
+scoop bucket add sunfmin https://github.com/sunfmin/scoop-bucket
+scoop install sunfmin/truefit
+```
+
+Use Git Bash with `sh` on PATH for shell commands in project checks.
+
+The macOS binary is universal (Apple silicon and Intel), Developer ID
 signed and notarized (ADR 0003).
 
 ## Develop

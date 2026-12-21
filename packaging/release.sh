@@ -94,11 +94,23 @@ ${audience}class Truefit < Formula
   desc "$desc"
   homepage "$REPO"
   license "$license"
-  url "@URL@"
-  sha256 "@SHA256@"
   version "$version"
 
-  depends_on :macos
+  on_macos do
+    url "@URL@"
+    sha256 "@SHA256@"
+  end
+
+  on_linux do
+    on_arm do
+      url "https://github.com/sunfmin/homebrew-tap/releases/download/truefit-v$version/truefit-$version-linux-arm64.tar.gz"
+      sha256 "@FIT_ARM64_SHA256@"
+    end
+    on_intel do
+      url "https://github.com/sunfmin/homebrew-tap/releases/download/truefit-v$version/truefit-$version-linux-x86_64.tar.gz"
+      sha256 "@FIT_X86_64_SHA256@"
+    end
+  end
 
   def install
     bin.install "truefit"
