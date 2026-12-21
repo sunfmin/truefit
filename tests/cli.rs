@@ -1961,6 +1961,7 @@ fn a_model_past_its_limit_is_timed_out() {
 /// TLC runs: no HOME, no curl, a source curl cannot read, a jar that is not
 /// the pinned one, no java.
 #[test]
+#[cfg(unix)] // Uses a symlink and executable curl fixture.
 fn tlc_installs_from_its_source_and_a_missing_home_curl_source_checksum_or_java_is_a_fault() {
     let dir = model_sample("model-reach", &[]);
     // The pinned TLC in this HOME, installed if it is not yet: a missing trace faults before TLC runs.
@@ -3932,14 +3933,20 @@ fn marks_on_two_branches_merge_without_conflict_and_the_old_file_is_read_then_mo
 /// A fresh project: each file (path, text, executable), and truefit.toml
 /// unless None.
 fn project(name: &str, files: &[(&str, &str, bool)], toml: Option<&str>) -> Tmp {
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
     let dir = tmp(name);
     for (path, text, exec) in files {
         let file = dir.join(path);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(&file, text).unwrap();
-        let mode = if *exec { 0o755 } else { 0o644 };
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode)).unwrap();
+        #[cfg(unix)]
+        {
+            let mode = if *exec { 0o755 } else { 0o644 };
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode)).unwrap();
+        }
+        #[cfg(windows)]
+        let _ = exec;
     }
     if let Some(toml) = toml {
         std::fs::write(dir.join("truefit.toml"), toml).unwrap();

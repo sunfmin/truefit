@@ -48,13 +48,47 @@ pub fn read(root: &Path, file: &str) -> Value {
 
 /// Where `program` is: relative to `root` when it names a path, else on PATH.
 pub fn find(root: &Path, program: &str) -> Option<PathBuf> {
-    if program.contains('/') {
-        let p = root.join(program);
-        return p.is_file().then_some(p);
+    if Path::new(program).components().count() > 1 || program.contains('/') {
+        return resolve(root.join(program));
     }
-    std::env::split_paths(&std::env::var_os("PATH")?)
-        .map(|d| d.join(program))
-        .find(|p| p.is_file())
+    std::env::split_paths(&std::env::var_os("PATH")?).find_map(|d| resolve(d.join(program)))
+}
+
+fn resolve(path: PathBuf) -> Option<PathBuf> {
+    #[cfg(windows)]
+    if path.extension().is_none() && path.with_extension("exe").is_file() {
+        return Some(path.with_extension("exe"));
+    }
+    path.is_file().then_some(path)
+}
+
+/// Native Windows cannot execute a shell script by its shebang.
+pub fn program_command(program: &Path) -> Command {
+    #[cfg(windows)]
+    if let Some(sh) = shell(program) {
+        let mut command = Command::new(sh);
+        command.arg(program);
+        return command;
+    }
+    Command::new(program)
+}
+
+#[cfg(windows)]
+fn shell(path: &Path) -> Option<&'static str> {
+    let mut line = String::new();
+    BufReader::new(std::fs::File::open(path).ok()?.take(512))
+        .read_line(&mut line)
+        .ok()?;
+    let mut words = line.strip_prefix("#!")?.split_whitespace();
+    let mut name = words.next()?.rsplit('/').next()?;
+    if name == "env" {
+        name = words.next()?;
+    }
+    match name {
+        "sh" => Some("sh"),
+        "bash" => Some("bash"),
+        _ => None,
+    }
 }
 
 /// Whether the program at `path` can be started from `dir` with `paths` as
@@ -65,6 +99,13 @@ pub fn find(root: &Path, program: &str) -> Option<PathBuf> {
 pub fn startable(path: &Path, dir: &Path, paths: Option<OsString>) -> Result<(), String> {
     if !path.is_file() {
         return Err("it is not found".into());
+    }
+    #[cfg(windows)]
+    if let Some(sh) = shell(path) {
+        return std::env::split_paths(&paths.unwrap_or_default())
+            .any(|dir| resolve(dir.join(sh)).is_some())
+            .then_some(())
+            .ok_or_else(|| format!("cannot find {sh}.exe on PATH"));
     }
     let mut first = Vec::new();
     // One that cannot be read can still be started.
@@ -158,9 +199,9 @@ pub fn quiet(root: &Path, argv: &[String], limit: u64) -> Result<Option<Output>,
     let Some(program) = argv.first().and_then(|p| find(root, p)) else {
         return Ok(None);
     };
-    let mut command = Command::new(program);
+    let mut command = program_command(&program);
     command.args(&argv[1..]).current_dir(root);
-    match bounded(&mut command, Vec::new(), Some(Duration::from_secs(limit))) {
+    match bounded(command, Vec::new(), Some(Duration::from_secs(limit))) {
         Ok(out) => Ok(out.ok()),
         Err(TimedOut) => Err(format!("`{}` timed out after {limit} s", argv.join(" "))),
     }
@@ -173,7 +214,7 @@ pub struct TimedOut;
 /// did, or that it cannot start. Past `limit` it is killed with every process
 /// it started: its output is lost and Err says so.
 pub fn bounded(
-    command: &mut Command,
+    mut command: Command,
     input: Vec<u8>,
     limit: Option<Duration>,
 ) -> Result<std::io::Result<Output>, TimedOut> {
@@ -183,13 +224,29 @@ pub fn bounded(
         .stderr(Stdio::piped());
     // Its own process group, so a kill reaches the children it started too.
     #[cfg(unix)]
-    std::os::unix::process::CommandExt::process_group(command, 0);
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    #[cfg(windows)]
+    let mut command = {
+        let mut wrapped = process_wrap::std::CommandWrap::from(command);
+        wrapped.wrap(process_wrap::std::JobObject);
+        wrapped
+    };
     let mut child = match command.spawn() {
         Ok(child) => child,
         Err(e) => return Ok(Err(e)),
     };
+    #[cfg(unix)]
     let pid = child.id();
+    #[cfg(unix)]
     let mut stdin = child.stdin.take().unwrap();
+    #[cfg(windows)]
+    let mut stdin = child.stdin().take().unwrap();
+    #[cfg(windows)]
+    let job = (&*child as &dyn std::any::Any)
+        .downcast_ref::<process_wrap::std::JobObjectChild>()
+        .expect("the sole child wrapper is JobObject")
+        .job_handle()
+        .clone();
     // A program that does not read its stdin closes the pipe: not a fault.
     std::thread::spawn(move || stdin.write_all(&input));
     let (tx, rx) = std::sync::mpsc::channel();
@@ -205,12 +262,27 @@ pub fn bounded(
         unsafe {
             libc::kill(-(pid as i32), libc::SIGKILL);
         }
+        #[cfg(windows)]
+        let _ = job.terminate(1);
         TimedOut
     })
 }
 
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
+    #[test]
+    fn windows_programs_and_bounded_commands() {
+        use super::*;
+        let tmp = scratch().unwrap();
+        let cmd = find(&tmp, "cmd").unwrap();
+        assert!(cmd.ends_with("cmd.exe"));
+        let mut program = Command::new(cmd);
+        program.args(["/d", "/c", "ping -n 15 127.0.0.1 >nul"]);
+        let t = std::time::Instant::now();
+        assert!(bounded(program, vec![], Some(Duration::from_millis(200))).is_err());
+        assert!(t.elapsed() < Duration::from_secs(8));
+    }
     #[test]
     fn a_scratch_dir_goes_with_all_in_it_as_it_drops() {
         let work = super::scratch().unwrap();
