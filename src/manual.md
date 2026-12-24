@@ -997,7 +997,10 @@ sunfmin/homebrew-tap signs, notarizes and publishes.
   truefit and dispatch the tap's workflow. A failing `gh` poll is tried
   again; a run GitHub never gave a runner is dispatched again on the same
   tag, within the limit; any other red run fails the cut, its annotations
-  and failed log printed. A cut that ends early cancels the run it last
+  and failed log printed. A cut that fails exits 1, or 75 when it gives up
+  at the limit only because GitHub gave no runner (its last run ended
+  without one, or no job of it has had one yet): factorium then cuts again
+  later by itself. A cut that ends early cancels the run it last
   dispatched. The tag it pushed is taken away when it ends, as factorium's
   own tag step fails on a tag origin already has; a tag origin already had
   on HEAD stays, one on another commit fails the cut.

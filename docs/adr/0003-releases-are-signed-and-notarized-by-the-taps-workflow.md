@@ -42,6 +42,9 @@ holds no signing secret and no release workflow.
 - **A run GitHub never gave a runner is dispatched again**, on the same tag,
   within that limit: no step of it ran. Any other failed run fails the cut, with
   its annotations and `--log-failed`.
+- **A cut that gives up only for want of a runner exits 75**, its tag taken
+  back, and any other failure 1: on 75 factorium cuts again by itself, and
+  reports nothing until its `cut_room_bound`.
 
 ## Consequences
 
