@@ -5,7 +5,8 @@
 # annotations when it fails; a run GitHub never gave a runner is dispatched
 # again on the same tag; a failing gh poll is tried again, a run unfinished
 # when the cut ends is cancelled before its tag goes; a tag it pushed is gone
-# from origin when it ends, and a tag origin already had on HEAD stays.
+# from origin when it ends, and a tag origin already had on HEAD stays. It
+# exits 75 when it gives up only for want of a runner, 1 on any other failure.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 t=$(mktemp -d)
@@ -27,8 +28,8 @@ EOF
 printf '#!/bin/sh\n' >"$t/bin/rustup"
 # gh: `workflow run` makes run <n+1>, which `run view` reports as $RUN_ENDS
 # after failing with HTTP 500 as many times as $s.fails says. A run up to
-# number $s.lost gets no runner and ends in failure; one cancelled was still
-# queued, so it had none either. The first read of each run's jobs fails as
+# number $s.lost gets no runner and ends in failure; one queued, or cancelled
+# in the queue, has none either. The first read of each run's jobs fails as
 # gh api does, the error's body on stdout with no newline. `run cancel` is
 # logged with whether origin still had the tag then.
 cat >"$t/bin/gh" <<'EOF'
@@ -39,7 +40,7 @@ for jq; do :; done # --jq's filter comes last
 ends() {
     state=$RUN_ENDS runner=7 steps='{"name": "Build"}' why="Process completed with exit code 1."
     [ "$1" -gt "$(cat "$s.lost" 2>/dev/null || echo 0)" ] || state="completed failure" runner=0
-    [ "$state" != "completed cancelled" ] || runner=0
+    case "$state" in "completed cancelled" | "queued ") runner=0 ;; esac
     [ "$runner" != 0 ] || steps= why="The job was not acquired by Runner of type hosted"
 }
 case "$1 $2" in
@@ -97,6 +98,13 @@ run_cut() {
         RELEASE_WAIT_LIMIT="${2:-20}" RUN_ENDS="$1" \
         packaging/release.sh cut v1.2.3 >"$t/out" 2>&1
 }
+# cut_exits <code> <how its runs end> [<limit>]
+cut_exits() {
+    want=$1 got=0
+    shift
+    run_cut "$@" || got=$?
+    [ "$got" = "$want" ] || fail "a cut whose runs end '$1' (limit ${2:-20}s) exits $got, not $want"
+}
 fail() { echo "release-test: $*" >&2; cat "$t/out" >&2; exit 1; }
 # logged <n> <line's start>: the last cut's calls hold it n times.
 logged() {
@@ -113,7 +121,7 @@ grep -qx "workflow run release.yml -R sunfmin/homebrew-tap -f repo=truefit -f ta
 
 # A run whose step failed fails the cut at once, and says why.
 : >"$t/gh.calls"
-if run_cut "completed failure"; then fail "a run that fails passes the cut"; fi
+cut_exits 1 "completed failure"
 logged 1 "workflow run"
 grep -q "the run's failed log" "$t/out" || fail "a failed run's log is not printed"
 grep -qx "release: failure: Process completed with exit code 1." "$t/out" \
@@ -135,14 +143,26 @@ logged 0 "run cancel"
 : >"$t/gh.calls"
 n=$(($(cat "$t/gh.n") + 1))
 echo "$n" >"$t/gh.lost"
-if run_cut "completed success" 0; then fail "a lost run at the limit passes the cut"; fi
+cut_exits 75 "completed success" 0
 logged 1 "workflow run"
 logged 0 "run cancel"
 grep -q "GitHub gave no runner to run $n\$" "$t/out" || fail "the cut does not name the lost run"
+[ -z "$(tagged)" ] || fail "the tag of a cut given no runner is still on origin"
+
+# Every run lacks a runner until the limit.
+echo 999999 >"$t/gh.lost"
+cut_exits 75 "completed success" 2
+[ -z "$(tagged)" ] || fail "the tag of a cut never given a runner is still on origin"
+
+# A lost run, then one that ran and failed: the failure is the repo's to see.
+: >"$t/gh.calls"
+echo $(($(cat "$t/gh.n") + 1)) >"$t/gh.lost"
+cut_exits 1 "completed failure"
+logged 2 "workflow run"
 
 # One cancelled in the queue had no runner, but someone stopped it.
 : >"$t/gh.calls"
-if run_cut "completed cancelled"; then fail "a cancelled run passes the cut"; fi
+cut_exits 1 "completed cancelled"
 logged 1 "workflow run"
 
 # A transient API error while the run is fine does not end the cut.
@@ -154,12 +174,20 @@ run_cut "completed success" || fail "two HTTP 500s from gh run view fail the cut
 # The limit passes with the run queued: the run is cancelled while the tag is
 # still there, then the tag is taken away.
 : >"$t/gh.calls"
-if run_cut "queued " 0; then fail "a run still queued at the limit passes the cut"; fi
+cut_exits 75 "queued " 0
 grep -q "still 'queued '" "$t/out" || fail "the cut does not say the run is still queued"
 n=$(cat "$t/gh.n")
 grep -qx "run cancel $n tag:there" "$t/gh.calls" \
     || fail "run $n was not cancelled before the tag went: '$(cat "$t/gh.calls")'"
 [ -z "$(tagged)" ] || fail "the tag of a timed-out cut is still on origin"
+
+# The limit passes with the run on its runner, or in a state gh cannot say.
+: >"$t/gh.calls"
+cut_exits 1 "in_progress " 0
+logged 1 "run cancel $(cat "$t/gh.n") tag:there"
+[ -z "$(tagged)" ] || fail "the tag of a cut timed out on a runner is still on origin"
+echo 1 >"$t/gh.fails"
+cut_exits 1 "queued " 0
 
 # factorium's tag step, after the cut: it tags HEAD and pushes the tag. Then a
 # cut run again finds it there, and leaves it.

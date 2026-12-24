@@ -259,6 +259,8 @@ started=$(date +%s)
 # 1530s) and a green one (about 200s); for two such runs when it gives up early.
 limit=${RELEASE_WAIT_LIMIT:-2400}
 # lost: what a cut that fails adds to its reason once a run got no runner.
+# A cut that gives up only for want of a runner exits 75 (EX_TEMPFAIL), on
+# which factorium cuts again later by itself; any other failure exits 1.
 pushed= dispatched= ended= run= before= lost=
 trap end_cut EXIT
 
@@ -278,7 +280,7 @@ while :; do
         break
         ;;
     completed*)
-        ended=yes
+        ended=yes code=1
         ran=$(run_jobs "$run")
         annotations "$ran" >&2
         # One GitHub never started ends in failure: one cancelled in the queue
@@ -292,14 +294,24 @@ while :; do
                 dispatch
                 continue
             fi
+            code=75
         fi
         echo "release: run $run of truefit $tag ended '$state'$lost" >&2
         gh run view "$run" -R "$TAP" --log-failed >&2 || true
-        exit 1
+        exit "$code"
         ;;
     esac
     in_time || {
         echo "release: run $run of truefit $tag still '$state' after ${limit}s: gh run view $run -R $TAP$lost" >&2
+        case "$state" in
+        queued* | in_progress*)
+            ran=$(run_jobs "$run")
+            if never_started "$ran"; then
+                echo "release: GitHub has given run $run no runner yet" >&2
+                exit 75
+            fi
+            ;;
+        esac
         exit 1
     }
     sleep "${RELEASE_POLL:-15}"
