@@ -39,12 +39,12 @@ holds no signing secret and no release workflow.
   away when it ends, as factorium's own tag step fails on a tag origin already
   has. `packaging/release-test.sh` (in the gate) checks this with `gh`, `cargo`
   and `lipo` faked.
-- **A run GitHub never gave a runner is dispatched again**, on the same tag,
-  within that limit: no step of it ran. Any other failed run fails the cut, with
-  its annotations and `--log-failed`.
+- **A run with a job GitHub never gave a runner is dispatched again**, on the
+  same tag, within that limit, when no job that ran failed. Any other failed run
+  fails the cut, with its annotations and `--log-failed`.
 - **A cut that gives up only for want of a runner exits 75**, its tag taken
-  back, and any other failure 1: on 75 factorium cuts again by itself, and
-  reports nothing until its `cut_room_bound`.
+  back, and any other failure 1, a job still running at the limit too: on 75
+  factorium cuts again by itself.
 
 ## Consequences
 
