@@ -152,14 +152,16 @@ latest_run() {
         --jq "[.[] | select(.displayTitle == \"truefit $1\") | .databaseId] | max // empty"
 }
 
-# run_jobs <run>: the run's jobs, a line each: its id, its runner's id (0: GitHub
-# gave it none) and how many steps it ran. Nothing when they cannot be read in
-# 5 tries: a read that fails prints the error's body on stdout, --jq not
-# applied, so only one that succeeded is printed.
+# run_jobs <run>: the run's jobs, a line each: its id and how it went:
+# `skipped`, `unstarted` (GitHub gave it no runner, and it ran no step), else
+# the conclusion of a job that had one, `null` while it runs. Nothing when they
+# cannot be read in 5 tries: a read that fails prints the error's body on
+# stdout, --jq not applied, so only one that succeeded is printed.
 run_jobs() {
     for _ in 1 2 3 4 5; do
         jobs=$(gh api "repos/$TAP/actions/runs/$1/jobs" \
-            --jq '.jobs[] | "\(.id) \(.runner_id // 0) \(.steps | length)"') && echo "$jobs" && return
+            --jq '.jobs[] | "\(.id) \(if .conclusion != "skipped" and (.runner_id // 0) == 0 and .steps == []
+                then "unstarted" else .conclusion end)"') && echo "$jobs" && return
         echo "release: the jobs of run $1 could not be read; trying again" >&2
         sleep "${RELEASE_POLL:-5}"
     done
@@ -174,10 +176,12 @@ annotations() {
     done
 }
 
-# never_started <jobs>: exit 0 if there are jobs, and none of them had a
-# runner or ran a step.
-never_started() {
-    [ -n "$1" ] && ! echo "$1" | grep -qv ' 0 0$'
+# lacked_runner <jobs>: exit 0 if a job was given no runner, and each that had
+# one is green, or was cancelled with its run's others: none failed or still
+# runs.
+lacked_runner() {
+    echo "$1" | grep -q ' unstarted$' &&
+        ! echo "$1" | grep -Eqv ' (unstarted|skipped|success|cancelled)$'
 }
 
 # in_time: the cut's limit is not up.
@@ -283,12 +287,12 @@ while :; do
         ended=yes code=1
         ran=$(run_jobs "$run")
         annotations "$ran" >&2
-        # One GitHub never started ends in failure: one cancelled in the queue
-        # was stopped by someone, and is not run again.
-        if [ "$state" = "completed failure" ] && never_started "$ran"; then
+        # One that lacked a runner ends in failure: one cancelled was stopped
+        # by someone, and is not run again.
+        if [ "$state" = "completed failure" ] && lacked_runner "$ran"; then
             lost="${lost:-; GitHub gave no runner to run} $run"
             if in_time; then
-                echo "release: run $run of truefit $tag ended '$state', never given a runner: running it again" >&2
+                echo "release: run $run of truefit $tag ended '$state', a job of it never given a runner: running it again" >&2
                 sleep "${RELEASE_POLL:-15}"
                 before=$run
                 dispatch
@@ -306,8 +310,8 @@ while :; do
         case "$state" in
         queued* | in_progress*)
             ran=$(run_jobs "$run")
-            if never_started "$ran"; then
-                echo "release: GitHub has given run $run no runner yet" >&2
+            if lacked_runner "$ran"; then
+                echo "release: GitHub has given a job of run $run no runner yet" >&2
                 exit 75
             fi
             ;;

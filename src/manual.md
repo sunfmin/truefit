@@ -987,23 +987,23 @@ sunfmin/homebrew-tap signs, notarizes and publishes.
   `binary` or `parses a command`, or ends with a period. The formula's
   first line is `# audience: agent` exactly when the repo holds
   `skills/truefit/SKILL.md`, truefit's agent skill.
-- `cut vX.Y.Z`: what factorium runs (`factorium.toml` `[cut]`, limit
-  2700 s) in a worktree at the base's tip; then factorium tags HEAD and
-  upgrades the formula. It builds, pushes the tag, runs `gh workflow run
-  release.yml -R sunfmin/homebrew-tap -f repo=truefit -f tag=vX.Y.Z`, and
-  waits for that run, at most `RELEASE_WAIT_LIMIT` seconds from its start
-  (2400), polling every `RELEASE_POLL` seconds (5 for the run to appear,
-  15 for it to end). It needs only `gh` logged in as a user who may push
-  truefit and dispatch the tap's workflow. A failing `gh` poll is tried
-  again; a run GitHub never gave a runner is dispatched again on the same
-  tag, within the limit; any other red run fails the cut, its annotations
-  and failed log printed. A cut that fails exits 1, or 75 when it gives up
-  at the limit only because GitHub gave no runner (its last run ended
-  without one, or no job of it has had one yet): factorium then cuts again
-  later by itself. A cut that ends early cancels the run it last
-  dispatched. The tag it pushed is taken away when it ends, as factorium's
-  own tag step fails on a tag origin already has; a tag origin already had
-  on HEAD stays, one on another commit fails the cut.
+- `cut vX.Y.Z`: what factorium runs (`factorium.toml` `[cut]`, limit 2700 s) in
+  a worktree at the base's tip; then factorium tags HEAD and upgrades the
+  formula. It builds, pushes the tag, runs `gh workflow run release.yml -R
+  sunfmin/homebrew-tap -f repo=truefit -f tag=vX.Y.Z`, and waits for that run,
+  at most `RELEASE_WAIT_LIMIT` seconds from its start (2400), polling every
+  `RELEASE_POLL` seconds (5 for the run to appear, 15 for it to end). It needs
+  only `gh` logged in as a user who may push truefit and dispatch the tap's
+  workflow. A failing `gh` poll is tried again; a run with a job GitHub never
+  gave a runner, and none that ran and failed, is dispatched again on the same
+  tag, within the limit; any other red run fails the cut, its annotations and
+  failed log printed. A cut that fails exits 1, or 75 when it gives up at the
+  limit only because GitHub gave no runner (a job of its last run had none, and
+  none that ran failed or is still running): factorium then cuts again later by
+  itself. A cut that ends early cancels the run it last dispatched. The tag it
+  pushed is taken away when it ends, as factorium's own tag step fails on a tag
+  origin already has; a tag origin already had on HEAD stays, one on another
+  commit fails the cut.
 - `check-tag vX.Y.Z`: exits 0 if `cut` would take the version, 2 if not.
 - `dry`: the build at the development form, `X.Y.Z+<commits>.g<commit>[.dirty]`,
   its formula checked; publishes nothing. `DIST` names another directory
