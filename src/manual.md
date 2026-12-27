@@ -11,12 +11,11 @@ ties, and tells you what to do where one is missing or stale.
 `truefit --help` is this whole manual; `truefit <command> --help` is that
 command's section of it alone.
 
-truefit is installed as a Homebrew formula (`brew install sunfmin/tap/truefit`;
-factorium cuts each version and upgrades it). `truefit --version` names the
-release, `truefit X.Y.Z`, as its tag `vX.Y.Z`; a build that is not a release
-says where it was built, `truefit X.Y.Z+<commits>.g<commit>[.dirty]`: the
-nearest version tag (or, without one, Cargo.toml's version), the commits since
-it, and the commit.
+Install with Homebrew using `brew install sunfmin/tap/truefit`.
+`truefit --version` prints `truefit X.Y.Z` for release tag `vX.Y.Z`.
+A development build prints `truefit X.Y.Z+<commits>.g<commit>[.dirty]`
+using the nearest version tag (or Cargo.toml's version without one),
+the commits since it, and the commit.
 
 ## Output
 
@@ -33,11 +32,10 @@ Everything truefit keeps is under `.truefit/`, committed. Two of its records
 are rewritten whole by a command any host reruns from the repo, so on a
 merge conflict take either side and rerun the command for
 `.truefit/models/*.json` (`truefit model`) and `.truefit/sim.reached.json`
-(`truefit sim`). The rest are
-written once, or by hand, and are merged as they are: the marks, one file
-each in `.truefit/marks/<hash>.json`, so two branches marking different
-hashes never touch one file; kept seeds, counterexamples, traces, and a
-contract's records of real runs.
+(`truefit sim`). Merge marks, kept seeds, counterexamples, traces and
+records of real runs as they are. Each mark has its own file in
+`.truefit/marks/<hash>.json`, so two branches marking different hashes
+never touch the same file.
 
 ## What it reads of git
 
@@ -72,9 +70,9 @@ promise`; it runs their code, each once.
 - It judges every promise and candidate as `truefit promise` does,
   running `[promises] tests` once when a promise names a test and
   `gh issue view` for GitHub issues that bound a `kept` or `why`.
-- It runs no real program, no TLC and no simulation, never fetches, and
-  writes nothing: what a real run, a model or a seed owes is `truefit
-  next`'s.
+- It skips real contract runs, TLC and simulations. It fetches no git
+  history and writes no records. `truefit next` reports what a real run,
+  a model or a seed owes.
 
 It exits 0 when nothing fails, 1 when something does, 2 on a fault in
 `truefit.toml` or a `[promises] tests` that fails or passes `tests_limit`;
@@ -1020,9 +1018,8 @@ sunfmin/homebrew-tap signs, notarizes and publishes.
   `binary` or `parses a command`, or ends with a period. The formula's
   first line is `# audience: agent` exactly when the repo holds
   `skills/truefit/SKILL.md`, truefit's agent skill.
-- `cut vX.Y.Z`: what factorium runs (`factorium.toml` `[cut]`, limit 2700 s) in
-  a worktree at the base's tip; then factorium tags HEAD and upgrades the
-  formula. It builds, pushes the tag, runs `gh workflow run release.yml -R
+- Run `packaging/release.sh cut vX.Y.Z` only when the owner requests a
+  release. It builds, tags HEAD on origin, runs `gh workflow run release.yml -R
   sunfmin/homebrew-tap -f repo=truefit -f tag=vX.Y.Z`, and waits for that run,
   at most `RELEASE_WAIT_LIMIT` seconds from its start (2400), polling every
   `RELEASE_POLL` seconds (5 for the run to appear, 15 for it to end). It needs
@@ -1032,11 +1029,10 @@ sunfmin/homebrew-tap signs, notarizes and publishes.
   tag, within the limit; any other red run fails the cut, its annotations and
   failed log printed. A cut that fails exits 1, or 75 when it gives up at the
   limit only because GitHub gave no runner (a job of its last run had none, and
-  none that ran failed or is still running): factorium then cuts again later by
-  itself. A cut that ends early cancels the run it last dispatched. The tag it
-  pushed is taken away when it ends, as factorium's own tag step fails on a tag
-  origin already has; a tag origin already had on HEAD stays, one on another
-  commit fails the cut.
+  none that ran failed or is still running). Success keeps the tag on origin.
+  On failure the script cancels any unfinished run before removing the tag
+  it pushed. It preserves a tag already on HEAD and refuses one on another
+  commit.
 - `check-tag vX.Y.Z`: exits 0 if `cut` would take the version, 2 if not.
 - `dry`: the build at the development form, `X.Y.Z+<commits>.g<commit>[.dirty]`,
   its formula checked; publishes nothing. `DIST` names another directory

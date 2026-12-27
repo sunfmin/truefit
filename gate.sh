@@ -21,8 +21,7 @@ done
 mkdir -p .slimfit/out
 sh packaging/release-test.sh
 DIST=.slimfit/out/dist packaging/release.sh dry
-# Without tags (factorium's promotion clone), a build still stamps the
-# development form: Cargo.toml's version + the commit count + the hash.
+# A tagless build uses Cargo.toml's version, the commit count and the hash.
 tagless=$PWD/.slimfit/out/tagless
 rm -rf "$tagless"
 git clone --quiet --no-tags . "$tagless"

@@ -32,10 +32,13 @@ signed and notarized (ADR 0003).
 
 ## Develop
 
-- `./gate.sh`: fmt, clippy, the tests through `slimfit check`, `truefit check`, and the release
-  script as far as it goes without publishing (`packaging/release.sh dry`).
-- A release is cut by factorium (`[cut]` in `factorium.toml`):
-  `packaging/release.sh cut vX.Y.Z` builds it, pushes the tag and runs
+- `truefit next --plan` prints a ringmaster plan for the director. See
+  `truefit next --help` for the command to start a crew.
+- The director runs `./gate.sh` once before landing the pull request. It checks
+  formatting, clippy, the tests through `slimfit check`, `truefit check`,
+  `docfit check` and the release script without publishing.
+- At the owner's request, release with `packaging/release.sh cut vX.Y.Z`.
+  It builds the release, pushes the tag and runs
   sunfmin/homebrew-tap's release workflow, which signs, notarizes and publishes
   the formula `sunfmin/tap/truefit` (ADR 0003).
 

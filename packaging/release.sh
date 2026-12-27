@@ -128,9 +128,8 @@ FORMULA
     }
 }
 
-# push_tag <tag>: origin has <tag> on HEAD. factorium's own tag step tags
-# HEAD after the cut and fails on a tag origin already holds, so a tag this
-# cut pushed is taken away again when the cut ends, however it ends (end_cut).
+# Ensure origin has the release tag on HEAD. Remember whether we pushed it
+# so a failed cut can remove its own tag without touching an existing one.
 push_tag() {
     head=$(git rev-parse HEAD)
     # An annotated tag's peeled line (^{}) comes after it: the last line is the commit.
@@ -209,9 +208,7 @@ dispatch() {
     echo "release: waiting for https://github.com/$TAP/actions/runs/$run"
 }
 
-# end_cut, on the cut's exit: a run it dispatched that has not completed is
-# cancelled first, so no run is left building a tag that is gone; then the
-# tag it pushed is taken away.
+# On failure cancel any unfinished run before removing the tag we pushed.
 end_cut() {
     if [ "$dispatched" = yes ] && [ "$ended" != yes ]; then
         [ -n "$run" ] || run=$(latest_run "$tag") || run=
@@ -263,8 +260,7 @@ started=$(date +%s)
 # 1530s) and a green one (about 200s); for two such runs when it gives up early.
 limit=${RELEASE_WAIT_LIMIT:-2400}
 # lost: what a cut that fails adds to its reason once a run got no runner.
-# A cut that gives up only for want of a runner exits 75 (EX_TEMPFAIL), on
-# which factorium cuts again later by itself; any other failure exits 1.
+# A cut that gives up only for want of a runner exits 75 (EX_TEMPFAIL).
 pushed= dispatched= ended= run= before= lost=
 trap end_cut EXIT
 
@@ -280,7 +276,7 @@ while :; do
     }
     case "$state" in
     "completed success")
-        ended=yes
+        trap - EXIT # The published release keeps its tag on origin.
         break
         ;;
     completed*)

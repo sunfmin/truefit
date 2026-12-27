@@ -3,10 +3,10 @@
 # cargo, lipo, rustup and gh are faked, origin is a bare repo here. The cut
 # dispatches the tap's workflow, waits for that run and fails with its log and
 # annotations when it fails; a run with a job GitHub never gave a runner, and
-# none that ran and failed, is dispatched again on the same tag; a failing gh poll is tried again, a run unfinished
-# when the cut ends is cancelled before its tag goes; a tag it pushed is gone
-# from origin when it ends, and a tag origin already had on HEAD stays. It
-# exits 75 when it gives up only for want of a runner, 1 on any other failure.
+# none that ran and failed, is dispatched again on the same tag. A failed
+# poll is retried. Success keeps the tag on origin. Failure cancels any
+# unfinished run before removing the tag, and leaves existing tags alone.
+# Exit 75 means no runner was available, 1 any other failure.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 t=$(mktemp -d)
@@ -118,13 +118,18 @@ logged() {
     [ "$(grep -c "^$2" "$t/gh.calls")" = "$1" ] || fail "not $1 of '$2' in: $(cat "$t/gh.calls")"
 }
 tagged() { git ls-remote "$t/origin.git" refs/tags/v1.2.3 | cut -f1; }
+# Check the published tag, then clear the fixture for the next case.
+published() {
+    [ "$(tagged)" = "$head" ] || fail "the published tag is not on HEAD on origin"
+    [ -z "$(git tag)" ] || fail "the cut created a local tag"
+    git --git-dir="$t/origin.git" update-ref -d refs/tags/v1.2.3 "$head"
+}
 
 echo 0 >"$t/gh.n"
 run_cut "completed success" || fail "a run that succeeds fails the cut"
 grep -qx "workflow run release.yml -R sunfmin/homebrew-tap -f repo=truefit -f tag=v1.2.3" "$t/gh.calls" \
     || fail "the cut ran '$(cat "$t/gh.calls")'"
-[ -z "$(tagged)" ] || fail "the tag the cut pushed is still on origin"
-[ -z "$(git tag)" ] || fail "the cut left a tag here: factorium's own tag step would fail"
+published
 
 # A run whose step failed fails the cut at once, and says why.
 : >"$t/gh.calls"
@@ -144,7 +149,7 @@ logged 1 "pushed refs/tags/v1.2.3"
 logged 0 "run cancel"
 [ "$(grep -c "^release: failure: The job was not acquired" "$t/out")" = 2 ] \
     || fail "the cut does not say why it ran each lost run again"
-[ -z "$(tagged)" ] || fail "the tag the cut pushed is still on origin"
+published
 
 # With no time left it is not run again, and the cut names it.
 : >"$t/gh.calls"
@@ -176,7 +181,7 @@ echo $(($(cat "$t/gh.n") + 1)) >"$t/gh.lost"
 logged 2 "workflow run"
 logged 1 "pushed refs/tags/v1.2.3"
 logged 0 "run cancel"
-[ -z "$(tagged)" ] || fail "the tag the cut pushed is still on origin"
+published
 : >"$t/gh.calls"
 (JOBS=$alone cut_exits 75 "completed failure" 0)
 logged 1 "workflow run"
@@ -202,7 +207,7 @@ done
 echo 2 >"$t/gh.fails"
 run_cut "completed success" || fail "two HTTP 500s from gh run view fail the cut"
 [ "$(cat "$t/gh.fails")" = 0 ] || fail "the cut did not poll past the errors"
-[ -z "$(tagged)" ] || fail "the tag the cut pushed is still on origin"
+published
 
 # The limit passes with a job waiting for its runner and none running: the run
 # is cancelled while the tag is still there, then the tag is taken away.
@@ -227,17 +232,20 @@ done
 echo 1 >"$t/gh.fails"
 (JOBS=$QUEUED cut_exits 1 "queued " 0)
 
-# factorium's tag step, after the cut: it tags HEAD and pushes the tag. Then a
-# cut run again finds it there, and leaves it.
+# An existing annotated tag on HEAD survives both success and failure.
 git tag -a v1.2.3 -m v1.2.3
 git push -q origin refs/tags/v1.2.3
+original=$(git rev-parse refs/tags/v1.2.3)
 git tag -d v1.2.3 >/dev/null
 run_cut "completed success" || fail "a tag origin has on HEAD fails the cut"
-[ -n "$(tagged)" ] || fail "the cut took away a tag it did not push"
+[ "$(tagged)" = "$original" ] || fail "the cut changed an existing tag"
+cut_exits 1 "completed failure"
+[ "$(tagged)" = "$original" ] || fail "a failed cut changed an existing tag"
 
 git commit -q --allow-empty -m two
 if run_cut "completed success"; then fail "a tag origin has on another commit passes the cut"; fi
 grep -q "not HEAD" "$t/out" || fail "the cut does not say the tag is on $head"
+[ "$(tagged)" = "$original" ] || fail "the cut moved a tag on another commit"
 
 # The formula's desc is Cargo.toml's description; with the repo's agent skill
 # it carries the audience marker once.
