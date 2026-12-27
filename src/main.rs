@@ -85,16 +85,30 @@ fn main() -> ExitCode {
         });
     }
     if let ["next", rest @ ..] = args.as_slice() {
-        let all = match rest {
-            [] => Ok(false),
-            ["--all"] => Ok(true),
+        let root = std::env::current_dir().unwrap_or_default();
+        let answer = match rest {
+            [] => next::run(&root, false),
+            ["--all"] | ["--plan"] | ["--all", "--plan"] | ["--plan", "--all"] => {
+                next::run(&root, true)
+            }
             _ => Err(vec![fault(
                 format!("`truefit next {}` is not a next command", rest.join(" ")),
-                "run `truefit next` or `truefit next --all`",
+                "run `truefit next [--all] [--plan]`",
             )]),
         };
-        let root = std::env::current_dir().unwrap_or_default();
-        return print(all.and_then(|all| next::run(&root, all).map(|a| (a, true))));
+        if rest.contains(&"--plan") {
+            return match answer {
+                Ok(all) => {
+                    print!("{}", next::plan(&all));
+                    ExitCode::SUCCESS
+                }
+                Err(faults) => {
+                    eprintln!("{:#}", json!({"error": faults}));
+                    ExitCode::from(2)
+                }
+            };
+        }
+        return print(answer.map(|a| (a, true)));
     }
     match answer(args.first().copied()) {
         Ok(out) => {

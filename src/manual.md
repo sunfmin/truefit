@@ -20,8 +20,8 @@ it, and the commit.
 
 ## Output
 
-Every command, its `--help` aside, prints one JSON object on stdout with a
-`next` field: what to do next. Exit 0: everything passed. Exit 1: something
+Commands other than help, version and `next --plan` print one JSON object
+on stdout with a `next` field. Exit 0: everything passed. Exit 1: something
 failed or was not run; each part says which, and `next` says what to do. Exit
 2: the command could not finish; it prints `{"error": [{"fault": "...", "fix":
 "..."}, ...]}`, every fault it found with what fixes it. Do every fix, then run
@@ -31,9 +31,9 @@ it again.
 
 Everything truefit keeps is under `.truefit/`, committed. Two of its records
 are rewritten whole by a command any host reruns from the repo, so on a
-merge conflict take either side and rerun the command (a repo's
-`[gate] regenerated` lists them): `.truefit/models/*.json` (`truefit
-model`) and `.truefit/sim.reached.json` (`truefit sim`). The rest are
+merge conflict take either side and rerun the command for
+`.truefit/models/*.json` (`truefit model`) and `.truefit/sim.reached.json`
+(`truefit sim`). The rest are
 written once, or by hand, and are merged as they are: the marks, one file
 each in `.truefit/marks/<hash>.json`, so two branches marking different
 hashes never touch one file; kept seeds, counterexamples, traces, and a
@@ -145,8 +145,7 @@ test double), which no contract can hold.
 
 ### From `contract` and `next` in a gate
 
-`truefit contract` keeps its answer, and `truefit next` its tasks and exit
-0 (factorium's `[idle]` files them): neither became a gate. To move a gate
+`truefit next` reports tasks and exits 0 even when work remains. To move a gate
 onto `check`, replace its `truefit contract` (and any `truefit promise`)
 with `truefit check`, run it, and do each `failing` by its `fix`, most
 often by `truefit next --all`'s task of the same stand-in or promise; a
@@ -853,7 +852,7 @@ and reached (`applied-once`, after `truefit sim` and `truefit model`), one
 registered to `sim` and `model queue` that neither reaches (`no-lost-message`), one unchecked,
 one kept forever with its reason; and one candidate to mark `not`.
 
-## `truefit next [--all]`
+## `truefit next [--all] [--plan]`
 
 What to do about the repo's ties: the next task (`task`), or with `--all`
 every one (`tasks`), each with its `kind`, `summary`, `files`, `evidence`,
@@ -864,7 +863,24 @@ again. No task is an answer: every tie is fresh. It exits 0 with tasks or
 without, 2 on a fault in `truefit.toml`. It runs each stand-in's `version`
 command, and a stale contract's real run (below); reads kept seeds without
 running the simulation, and compares models' coverage with git, never
-running TLC. It writes nothing in the repo.
+running TLC. It checks issue deadlines with `gh issue view` as `truefit
+promise` does. It writes nothing in the repo.
+
+`--plan` prints all the tasks from `--all` as a ringmaster plan. A director
+in a Rex pane can hand them to a crew from the repo root.
+
+```sh
+truefit next --plan | ringmaster plan --crew 'truefit checks' --plan-file -
+```
+
+Each task includes its files, evidence, steps and accept command. Tasks
+for the same stand-in or model follow one another with `after:` because
+they update the same record. Keep `ringmaster wait` running to start
+dependent tasks. Track work for later in GitHub issues.
+
+On its own `truefit next --plan` starts no workers. It prints nothing and
+exits 0 when there are no tasks. Faults go to stderr with exit 2 and leave
+stdout empty.
 
 - `no-contract`: a stand-in under `[contract] standins` (paths, or globs
   whose `*` and `?` match within one path part, `**` any directories; a
@@ -965,10 +981,6 @@ it a git repo with two fixes of `ledger.awk` (`fixed_often = 2` there), one
 its subject calls a fix, one naming an issue whose title says duplicate;
 truefit.toml and the model's spec change with both, and truefit's own task
 whose title says lost changes `ledger.awk` too: none of these counts.
-
-The answer has the shape of `slimfit next --all`'s, so a factorium
-`[idle]` tasks line files its tasks as issues, one open issue per kind:
-`tasks = "slimfit --version && slimfit next --all && truefit next --all"`.
 
 ## How truefit itself is made
 

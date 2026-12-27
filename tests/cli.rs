@@ -714,6 +714,78 @@ args = ["hi"]
 }
 
 #[test]
+fn next_plan_gives_each_task_in_ringmaster_format_or_nothing() {
+    let dir = config("next-plan", "");
+    let file = dir.join("truefit.toml");
+    let plan = |flags: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_truefit"))
+            .arg("next")
+            .args(flags)
+            .current_dir(&dir)
+            .output()
+            .unwrap()
+    };
+    let empty = plan(&["--plan"]);
+    assert!(empty.status.success(), "{empty:?}");
+    assert!(empty.stdout.is_empty(), "{empty:?}");
+
+    // Two tasks for the same stand-in and two independent ones of one kind.
+    // Data in a name or path cannot add another task or header.
+    let toml = concat!(
+        include_str!("../testdata/missing/truefit.toml"),
+        r#"
+[[promise]]
+name = "one"
+says = "Keep one."
+source = "SPEC.md:1"
+[[promise]]
+name = "two\n=== extra"
+says = "Keep two."
+source = "odd,\n=== extra\nkind: other"
+"#
+    );
+    std::fs::write(&file, toml).unwrap();
+    let (code, all) = truefit_in(&dir, &["next", "--all"]);
+    assert_eq!(code, Some(0), "{all:#}");
+    let tasks = all["tasks"].as_array().unwrap();
+    assert_eq!(tasks.len(), 4, "{all:#}");
+    let out = plan(&["--plan"]);
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(plan(&["--all", "--plan"]).stdout, out.stdout);
+    assert_eq!(plan(&["--plan", "--all"]).stdout, out.stdout);
+    let text = String::from_utf8(out.stdout).unwrap();
+    let blocks: Vec<_> = text.strip_prefix("=== ").unwrap().split("\n=== ").collect();
+    assert_eq!(blocks.len(), tasks.len(), "{text}");
+    for (i, (block, task)) in blocks.iter().zip(tasks).enumerate() {
+        let (header, body) = block.split_once("\n\n").unwrap();
+        let kind = task["kind"].as_str().unwrap();
+        let expected = [
+            ".truefit/frobnicate.json",
+            "/bin/echo, truefit.toml\nafter: truefit-stale-contract-1",
+            "truefit.toml, SPEC.md",
+            "truefit.toml",
+        ][i];
+        let name = format!("truefit-{kind}-{}", i + 1);
+        assert_eq!(header, format!("{name}\nfiles: {expected}\nkind: {kind}"));
+        assert!(body.contains("Read `truefit --help` first"), "{body}");
+        for field in ["summary", "steps", "accept"] {
+            let value = task[field].as_str().unwrap().replace('\n', " ");
+            assert!(body.contains(&value), "{field}: {body}");
+        }
+        for field in ["files", "evidence"] {
+            assert!(body.contains(&task[field].to_string()), "{field}: {body}");
+        }
+    }
+    std::fs::write(file, "bad =").unwrap();
+    for bad in [plan(&["--plan"]), plan(&["--plan", "--bad"])] {
+        assert_eq!(bad.status.code(), Some(2), "{bad:?}");
+        assert!(bad.stdout.is_empty());
+        let faults: Value = serde_json::from_slice(&bad.stderr).unwrap();
+        assert!(faults["error"][0]["fix"].is_string(), "{faults:#}");
+    }
+}
+
+#[test]
 fn next_gives_a_stale_contract_whose_real_program_is_missing() {
     let dir = sample("missing", "next-missing");
     let (code, out) = truefit_in(&dir, &["next", "--all"]);
