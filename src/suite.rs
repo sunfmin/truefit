@@ -1,6 +1,5 @@
 //! The suite's tests, as `[promises] tests` lists them: where a promise's
-//! `test <name>` check is looked for. The only command `truefit promise`
-//! runs.
+//! `test <name>` check is looked for.
 
 use crate::fault;
 use serde_json::Value;

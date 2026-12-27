@@ -70,7 +70,8 @@ promise`; it runs their code, each once.
 - It looks for the repo's stand-ins (below) and runs every case of each
   declared one against the stand-in alone, as `truefit contract` does.
 - It judges every promise and candidate as `truefit promise` does,
-  running `[promises] tests` once when a promise names a test.
+  running `[promises] tests` once when a promise names a test and
+  `gh issue view` for GitHub issues that bound a `kept` or `why`.
 - It runs no real program, no TLC and no simulation, never fetches, and
   writes nothing: what a real run, a model or a seed owes is `truefit
   next`'s.
@@ -732,9 +733,9 @@ one", "within N seconds"); one no check keeps can break unseen.
 
 It exits 0 when every promise is checked, `unnamed` or kept (to an end
 not yet passed, or forever) and every candidate is marked and, if a
-promise, registered; 1 when not. It runs one command, `[promises] tests`,
-when a promise names a test, and otherwise reads: the last `truefit sim`,
-the models' configs.
+promise, registered; 1 when not. It runs `[promises] tests` when a promise
+names a test, reads GitHub issues with `gh issue view` as described below,
+and reads the last `truefit sim` and the models' configs.
 
 ### The ladder
 
@@ -749,7 +750,7 @@ check on one, or `kept`, needs its reason (`why`, the `kept` reason).
 
 A `why` is a decision with an end, as a `kept` is: that no simulation or
 model exists yet is the gap, not a reason. Give it `why_until =
-"<YYYY-MM-DD>"` or `"<checkout>#<n>"` (once the date passes or the issue
+"<YYYY-MM-DD>"` or `"owner/repo#N"` (once the date passes or the issue
 closes, as for `kept`, it is `unchecked`), or `why_forever = true` with a
 `why` that says no order can break it (each step runs alone under one
 lock, a single thread). A `why` with neither holds, with a `warning`, for
@@ -797,12 +798,20 @@ more of:
 - `kept_until = "<YYYY-MM-DD>"`: after that date it is `unchecked`.
 - `kept_while_absent = ["<path or glob>"]` (`App/**/*.swift`; `**` is any
   directories, none too): once a file it names exists, it is `unchecked`.
-- `kept_until_issue = "<checkout>#<n>"`: once `factorium issue show
-  <checkout> <n>` answers `status` `closed`, it is `unchecked`. Where it
-  cannot be read (factorium not on PATH) it stays kept, with a `note`.
+- `kept_until_issue = "owner/repo#N"` keeps it until GitHub issue N closes.
+
+For both `kept_until_issue` and `why_until`, truefit runs
+`gh issue view N --repo owner/repo --json state`. `OPEN` keeps the reason
+in force. `CLOSED` makes the promise `unchecked`. If `gh` is missing,
+the lookup takes over 10 seconds or the state is unreadable, the reason
+still holds and `truefit promise` reports a `note`.
+
+Old `checkout#N` references belong to a retired tracker. They expire
+immediately (`unchecked`) without a lookup. Add the check or replace the
+reference with the corresponding GitHub issue after verifying its number.
 
 The first end that passes makes it `unchecked`, its `why` saying which
-end passed and the reason it was kept; `truefit next` files it as the
+end passed and the reason it was kept. `truefit next` reports it as the
 `unchecked-promise` task "give <name> its check". A promise no check can
 ever keep (a legal promise, how the repos are set up) is `kept_forever =
 true`, with a `kept` that says why no check can exist.
@@ -832,10 +841,10 @@ says = "A message is never applied twice." # the sentence, quoted
 source = "SPEC.md:12"     # where the system makes it
 check = ["sim", "model queue"] # any of test <name>[, <name>...], contract <stand-in>, sim, model <name>
 why = ""                  # the reason for a cheaper check on a concurrent one
-# with its end: why_until = "2027-03-01" or "factum#12", or why_forever = true
+# with its end: why_until = "2027-03-01" or "owner/repo#12", or why_forever = true
 # kept = "<why it is not checked>", in place of check, with its end:
 # kept_until = "2027-03-01", kept_while_absent = ["App/**/*.swift"],
-# kept_until_issue = "rollmind#80", or kept_forever = true
+# kept_until_issue = "owner/repo#80", or kept_forever = true
 # concurrent = true: of the concurrent kind, though its words do not say so
 ```
 

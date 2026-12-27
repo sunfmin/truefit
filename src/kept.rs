@@ -18,7 +18,7 @@ use std::path::Path;
 /// How long a `kept` with no end is warned before it is `unchecked`.
 const GRACE_DAYS: u64 = 14;
 
-const ENDS: &str = "kept_until = \"<YYYY-MM-DD>\", kept_while_absent = [\"<a path or glob the work adds>\"], kept_until_issue = \"<checkout>#<n>\", or kept_forever = true with a `kept` that says why no check can exist";
+const ENDS: &str = "kept_until = \"<YYYY-MM-DD>\", kept_while_absent = [\"<a path or glob the work adds>\"], kept_until_issue = \"owner/repo#N\", or kept_forever = true with a `kept` that says why no check can exist";
 
 /// What is wrong in a promise's reasons, its `kept` and its `why`, and their ends.
 pub fn faults(p: &Promise) -> Vec<Value> {
@@ -49,11 +49,11 @@ pub fn faults(p: &Promise) -> Vec<Value> {
         ));
     }
     if let Some(i) = &p.kept_until_issue
-        && issue(i).is_none()
+        && !issue(i)
     {
         faults.push(fault(
             format!("promise `{n}`: kept_until_issue \"{i}\" is no issue"),
-            "name the issue whose work adds the check as <checkout>#<n>",
+            "name the GitHub issue whose work adds the check as owner/repo#N",
         ));
     }
     if p.kept_while_absent.iter().any(|g| g.trim().is_empty()) {
@@ -140,11 +140,11 @@ fn why_faults(p: &Promise) -> Vec<Value> {
     }
     if let Some(u) = &p.why_until
         && date::days(u).is_none()
-        && issue(u).is_none()
+        && !issue(u)
     {
         faults.push(fault(
             format!("promise `{n}`: why_until \"{u}\" is no date and no issue"),
-            "write the date its reason stops holding as YYYY-MM-DD, or the issue that ends it as <checkout>#<n>",
+            "write the date its reason stops holding as YYYY-MM-DD, or the GitHub issue that ends it as owner/repo#N",
         ));
     }
     faults
@@ -171,7 +171,7 @@ pub fn why_ended(root: &Path, p: &Promise, grace: u64, report: &mut Value) -> Op
     }
     let today = date::days(&date::today()).unwrap_or(0);
     let registered = changed(root, p.name.span());
-    let ends = "`why_until = \"<YYYY-MM-DD | checkout#n>\"` the day or issue a model or sim will exist by, or `why_forever = true` with a `why` that says why no order can break it (one step at a time under a lock, a single thread)";
+    let ends = "`why_until = \"<YYYY-MM-DD | owner/repo#N>\"` the day or issue a model or sim will exist by, or `why_forever = true` with a `why` that says why no order can break it (one step at a time under a lock, a single thread)";
     match registered
         .map(|day| day + grace)
         .filter(|last| today <= *last)
@@ -207,7 +207,13 @@ fn passed(root: &Path, end: &str, report: &mut Value) -> Option<String> {
         let today = date::days(&date::today()).unwrap_or(0);
         return (today > d).then(|| format!("{end}, which has passed"));
     }
-    match closed(root, end) {
+    let (repo, n) = end.split_once('#')?;
+    if !repo.contains('/') {
+        return Some(format!(
+            "{end} names a retired tracker issue. Give it a check or name the GitHub issue as owner/repo#N"
+        ));
+    }
+    match closed(root, repo, n) {
         Ok(closed) => closed.then(|| format!("{end} is closed")),
         Err(e) => {
             report["note"] = format!("{e}: whether {end} is closed is not read").into();
@@ -221,35 +227,23 @@ fn has_end(p: &Promise) -> bool {
     p.kept_until.is_some() || !p.kept_while_absent.is_empty() || p.kept_until_issue.is_some()
 }
 
-/// `<checkout>#<n>` as its parts.
-fn issue(i: &str) -> Option<(&str, &str)> {
-    let (checkout, n) = i.split_once('#')?;
-    let ok = !checkout.is_empty()
-        && checkout
-            .chars()
-            .all(|c| c.is_alphanumeric() || "-_.".contains(c))
-        && !n.is_empty()
-        && n.chars().all(|c| c.is_ascii_digit());
-    ok.then_some((checkout, n))
+/// A GitHub issue, or a legacy checkout#N that no longer excuses a check.
+fn issue(i: &str) -> bool {
+    regex_lite::Regex::new(r"^([a-zA-Z0-9][a-zA-Z0-9-]*/)?[\w.-]+#[1-9][0-9]*$")
+        .unwrap()
+        .is_match(i)
 }
 
-/// Whether factorium's tracker says issue `i` is closed, or why it cannot tell.
-fn closed(root: &Path, i: &str) -> Result<bool, String> {
-    let (checkout, n) = issue(i).unwrap_or((i, ""));
-    let program = host::find(root, "factorium").ok_or("factorium is not on PATH")?;
-    let shown: Value = std::process::Command::new(program)
-        .args(["issue", "show", checkout, n])
-        .current_dir(root)
-        .stdin(std::process::Stdio::null())
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .and_then(|o| serde_json::from_slice(&o.stdout).ok())
-        .unwrap_or_default();
-    let status = shown["status"].as_str();
-    status
-        .map(|s| s == "closed")
-        .ok_or_else(|| format!("`factorium issue show {checkout} {n}` answered no status"))
+/// Whether GitHub says the issue is closed, or why it cannot tell.
+fn closed(root: &Path, repo: &str, n: &str) -> Result<bool, String> {
+    let argv = ["gh", "issue", "view", n, "--repo", repo, "--json", "state"].map(String::from);
+    let out = host::quiet(root, &argv, 10)?.ok_or("gh cannot run here")?;
+    let shown: Value = serde_json::from_slice(&out.stdout).unwrap_or_default();
+    match (out.status.success(), shown["state"].as_str()) {
+        (true, Some("CLOSED")) => Ok(true),
+        (true, Some("OPEN")) => Ok(false),
+        _ => Err(format!("`{}` returned no usable state", argv.join(" "))),
+    }
 }
 
 /// The day (since 1970-01-01, UTC) the lines of `span` in truefit.toml last

@@ -3002,21 +3002,6 @@ name = "c"
     assert_eq!(code, Some(0), "{out:#}");
 }
 
-/// truefit in `dir` with PATH only `bin` and the system's, where a fake
-/// `factorium` may stand.
-fn truefit_with_path(dir: &Path, bin: &Path, args: &[&str]) -> (Option<i32>, Value) {
-    let out = Command::new(env!("CARGO_BIN_EXE_truefit"))
-        .args(args)
-        .current_dir(dir)
-        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
-        .output()
-        .unwrap();
-    (
-        out.status.code(),
-        serde_json::from_slice(&out.stdout).unwrap_or(Value::Null),
-    )
-}
-
 /// One promise, `kept` with its reason, and `end`.
 fn kept(end: &str) -> String {
     format!(
@@ -3103,49 +3088,75 @@ fn a_kept_promise_is_unchecked_once_a_path_it_waits_for_appears() {
 
 #[test]
 fn a_kept_promise_is_unchecked_once_its_issue_closes_and_kept_while_it_cannot_be_read() {
-    let dir = config("kept-issue", &kept("kept_until_issue = \"fixture#80\"\n"));
-    let bin = dir.join("bin");
-    std::fs::create_dir_all(&bin).unwrap();
-    let (code, out) = truefit_with_path(&dir, &bin, &["promise"]);
+    let toml = kept("kept_until_issue = \"org/fixture#80\"\n");
+    let dir = config("kept-issue", &toml);
+    let run = |path: &str| {
+        answer(
+            Command::new(env!("CARGO_BIN_EXE_truefit"))
+                .arg("promise")
+                .current_dir(&dir)
+                .env("PATH", path),
+        )
+    };
+    let (code, out) = run("");
     assert_eq!(code, Some(0), "{out:#}");
     assert!(
         out["promises"][0]["note"]
             .as_str()
             .unwrap_or("")
-            .contains("whether fixture#80 is closed is not read"),
+            .contains("gh cannot run here: whether org/fixture#80 is closed is not read"),
         "{out:#}"
     );
-    let fake = bin.join("factorium");
-    let state = dir.join("state");
-    std::fs::write(&state, "ready").unwrap();
+    let fake = dir.join("gh");
     std::fs::write(
         &fake,
-        format!(
-            "#!/bin/sh\n[ \"$1 $2 $3 $4\" = \"issue show fixture 80\" ] || exit 3\n[ \"$(cat {0})\" = gone ] && exit 1\nprintf '{{\"checkout\":\"fixture\",\"number\":80,\"status\":\"%s\"}}\\n' \"$(cat {0})\"\n",
-            state.display()
-        ),
+        r#"#!/bin/sh
+echo "$*" >called
+[ "$*" = "issue view 80 --repo org/fixture --json state" ] || exit 3
+case "$(cat state)" in
+    error) echo '{"state":"CLOSED"}'; exit 1 ;;
+    malformed) echo bad ;;
+    *) printf '{"state":"%s"}\n' "$(cat state)" ;;
+esac
+"#,
     )
     .unwrap();
     Command::new("chmod").arg("+x").arg(&fake).status().unwrap();
-    let (code, out) = truefit_with_path(&dir, &bin, &["promise"]);
-    assert_eq!(code, Some(0), "{out:#}");
-    assert_eq!(out["promises"][0]["status"], "kept");
-    // One it cannot read stays kept, and says so.
-    std::fs::write(&state, "gone").unwrap();
-    let (code, out) = truefit_with_path(&dir, &bin, &["promise"]);
-    assert_eq!(code, Some(0), "{out:#}");
-    assert!(
-        out["promises"][0]["note"]
-            .as_str()
-            .unwrap_or("")
-            .contains("answered no status: whether fixture#80 is closed is not read"),
-        "{out:#}"
-    );
-    std::fs::write(&state, "closed").unwrap();
-    let (code, out) = truefit_with_path(&dir, &bin, &["promise"]);
-    assert_eq!(code, Some(1), "{out:#}");
-    assert_eq!(out["promises"][0]["status"], "unchecked");
-    assert!(why(&out).contains("fixture#80 is closed"), "{out:#}");
+    let run = || run(&format!("{}:/usr/bin:/bin", dir.display()));
+    let both = toml.replace("[promises]", "[promises]\ntests = 'echo retry'")
+        + &cheaper("retry", "why_until = \"org/fixture#80\"\n");
+    let file = dir.join("truefit.toml");
+    std::fs::write(&file, &both).unwrap();
+    for state in ["OPEN", "error", "malformed", "UNKNOWN"] {
+        std::fs::write(dir.join("state"), state).unwrap();
+        let (code, out) = run();
+        assert_eq!(code, Some(0), "{state}: {out:#}");
+        assert_eq!(statuses(&out), [("offline", "kept"), ("retry", "checked")]);
+        for p in out["promises"].as_array().unwrap() {
+            let note = "returned no usable state: whether org/fixture#80 is closed is not read";
+            if state == "OPEN" {
+                assert!(p["note"].is_null(), "{out:#}");
+            } else {
+                assert!(p["note"].as_str().unwrap().contains(note), "{out:#}");
+            }
+        }
+    }
+    std::fs::write(dir.join("state"), "CLOSED").unwrap();
+    let expired = |reason: &str| {
+        let (code, out) = run();
+        assert_eq!(code, Some(1), "{out:#}");
+        assert_eq!(out["promises"].as_array().unwrap().len(), 2, "{out:#}");
+        for p in out["promises"].as_array().unwrap() {
+            assert_eq!(p["status"], "unchecked", "{out:#}");
+            assert!(p["why"].as_str().unwrap().contains(reason), "{out:#}");
+        }
+    };
+    expired("org/fixture#80 is closed");
+    // Legacy numbers belong to a different tracker. Never guess a GitHub repo.
+    std::fs::remove_file(dir.join("called")).unwrap();
+    std::fs::write(file, both.replace("org/fixture", "fixture")).unwrap();
+    expired("fixture#80 names a retired tracker issue");
+    assert!(!dir.join("called").exists());
 }
 
 /// The UTC date `ago` days before today (after it, when negative), as YYYY-MM-DD.
@@ -3258,6 +3269,10 @@ fn a_kept_end_is_declared_rightly_or_exits_2() {
         ("kept = \"k\"\nkept_until_issue = \"80\"\n", "is no issue"),
         (
             "kept = \"k\"\nkept_until_issue = \"fixture#x\"\n",
+            "is no issue",
+        ),
+        (
+            "kept = \"k\"\nkept_until_issue = \"org/repo/fixture#80\"\n",
             "is no issue",
         ),
         ("kept_while_absent = [\"App\"]\n", "an end of `kept`"),
@@ -3773,6 +3788,10 @@ fn a_why_end_is_declared_rightly_or_exits_2() {
         ("why = \" \"\nwhy_until = \"2999-01-01\"\n", "no `why`"),
         (
             "why = \"w\"\nwhy_until = \"soon\"\n",
+            "no date and no issue",
+        ),
+        (
+            "why = \"w\"\nwhy_until = \"org/fixture#0\"\n",
             "no date and no issue",
         ),
         (
