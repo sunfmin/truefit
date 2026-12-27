@@ -21,6 +21,15 @@ done
 mkdir -p .slimfit/out
 sh packaging/release-test.sh
 DIST=.slimfit/out/dist packaging/release.sh dry
+# Check the release build and formula offline.
+need=0.1.0
+said=$(sendoff --version 2>&1) || said="no sendoff: $said"
+has=$(printf '%s\n' "$said" | sed -nE 's/^sendoff ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')
+if [ "$(printf '%s\n' "$need" "$has" | sort -t. -k1,1n -k2,2n -k3,3n | sed -n 1p)" != "$need" ]; then
+    echo "gate: \`sendoff check\` needs sendoff $need or newer, got '$said'. Run brew upgrade sunfmin/tap/sendoff (or brew install sunfmin/tap/sendoff)." >&2
+    exit 1
+fi
+sendoff check
 # A tagless build uses Cargo.toml's version, the commit count and the hash.
 tagless=$PWD/.slimfit/out/tagless
 rm -rf "$tagless"
