@@ -8,4 +8,4 @@ What truefit is and is not: `docs/adr/0001-truefit-holds-the-ties-between-tests-
 
 - The director coordinates one directory on one branch from a Rex pane. Use `ringmaster start` for a second agent, including the one who picks mutants for a change that adds source lines. Keep the mutants record with the change (`slimfit --help`).
 - Workers test their edits and commit them. Use `ringmaster ask` for a decision and `ringmaster done` to report the changes, commits, tests and work left.
-- Review the crew's work with `ringmaster log` or follow `ringmaster changes --since <cursor>`. The director runs `./gate.sh` once and lands the pull request. Track leftover work in GitHub issues.
+- Review the crew's work with `ringmaster log` or follow `ringmaster changes --since <cursor>`. The director runs `./gate.sh` once and pushes `main`. Track leftover work in GitHub issues.

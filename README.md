@@ -34,7 +34,7 @@ signed and notarized (ADR 0003).
 
 - `truefit next --plan` prints a ringmaster plan for the director. See
   `truefit next --help` for the command to start a crew.
-- The director runs `./gate.sh` once before landing the pull request. It checks
+- The director runs `./gate.sh` once before pushing `main`. It checks
   formatting, clippy, the tests through `slimfit check`, `truefit check`,
   `docfit check` and the release script without publishing.
 - At the owner's request, release with `packaging/release.sh cut vX.Y.Z`.
