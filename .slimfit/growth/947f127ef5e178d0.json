@@ -1,0 +1,10 @@
+{
+  "tree": "90c90b515de41ccc4afb0ec03510a99034acf38c+370904ffefcf342d",
+  "lines": 108,
+  "serves": "truefit#143",
+  "considered": "host::bounded (it waits by the wall clock alone and loses the output of a run it kills), std Child (it gives no CPU time), and ps -o cputime (a process started at every poll)",
+  "reviewer": "codex:01a2b525-c232-7031-ba91-a9862438b8e8:default",
+  "author": "claude-code:633f0fbc-cd85-5663-929d-1d3814839f28:opus",
+  "cut": "src/tlc.rs and src/model.rs: replace End with Result<ExitStatus, &'static str> carrying the two unfinished verdicts, reuse err() and ok() to remove unfinished and exit, and put cpu_seconds directly in check_with's initial JSON object; src/model.rs: combine the wrong and stalled report updates into one loop over their keys, lists and verdicts, preserving failure precedence.",
+  "answer": "Made the first three: End is a Result, unfinished and exit are gone, cpu_seconds is in the initial object. Not the loop: a wrong trace also sets the error and a stalled one must not, so one loop would need a branch for it. Added since: the three advice functions, moved out of their callers so the stalled advice is tested without a 10 s wait."
+}

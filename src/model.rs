@@ -22,7 +22,7 @@ fn record_file(name: &str) -> String {
     format!(".truefit/models/{name}.json")
 }
 
-/// `[[model]]`: a spec, its TLC config, its time limit, and its coverage
+/// `[[model]]`: a spec, its TLC config, its limit of CPU time, and its coverage
 /// record: the code each action stands for, as of `commit`.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -30,6 +30,7 @@ pub struct Model {
     pub name: String,
     spec: String,
     config: String,
+    /// Seconds of CPU time TLC may use on it.
     #[serde(default = "default_limit")]
     limit: u64,
     /// MB of Java heap TLC may take on it.
@@ -91,7 +92,7 @@ pub fn faults(models: &[Model]) -> Vec<Value> {
         if m.limit == 0 {
             faults.push(fault(
                 format!("model `{n}` has a limit of 0 seconds"),
-                "give TLC the seconds it may take on it, e.g. limit = 60",
+                "give TLC the seconds of CPU time it may use on it, e.g. limit = 60",
             ));
         }
         if m.heap == 0 {
@@ -103,6 +104,10 @@ pub fn faults(models: &[Model]) -> Vec<Value> {
     }
     faults
 }
+
+/// What to do about a run the wall-clock backstop ended: it says nothing of
+/// the model's size.
+const STALLED: &str = "TLC was ended by the wall-clock backstop before it used up its `limit` of CPU time (`cpu_seconds`): it hung, or the host was too busy to run it, which says nothing of the model's size. Run it again when the host is less busy; when it stalls there too, read its `output`";
 
 /// Checks each model (or the one named); with `trace`, checks that file's
 /// records as a behaviour of the model.
@@ -146,39 +151,14 @@ pub fn run(
     if let Some(file) = trace {
         let report = check_trace(root, chosen[0], &jar, file, Against::Next)?;
         let ok = report["result"] == "allowed";
-        let next = if ok {
-            "nothing: the model allows this run".to_string()
-        } else if report["result"] == "disallowed" {
-            format!(
-                "the run took a step the model does not allow: read `record` against `after`. When the code is right and the design changed, change the model `{}` and its coverage; when the design is right, the code has a bug there. Then `truefit model {} --trace {file}`",
-                chosen[0].spec, chosen[0].name
-            )
-        } else {
-            format!(
-                "correct [model.trace] of `{}` so TLC can read each record (`output`), then run it again",
-                chosen[0].name
-            )
-        };
+        let next = trace_advice(chosen[0], file, &report["result"]);
         return Ok((json!({"trace": report, "tlc": tlc, "next": next}), ok));
     }
     let mut reports = Vec::new();
     for m in chosen {
         reports.push(check_backed(root, m, &jar)?);
     }
-    let any = |r: &str| reports.iter().any(|x| x["result"] == r);
-    let mut next = Vec::new();
-    if any("fails") {
-        next.push("read each failing model's `behaviour` to where its property breaks: a bug in the design (fix the code and the model alike) or a modelling error (fix the model, never weaken the property to pass)");
-    }
-    if any("timed out") {
-        next.push("a model TLC cannot finish within its limit: make its bounds smaller (constants, a state constraint), not the limit larger");
-    }
-    if any("broken") {
-        next.push("TLC could not check a model: correct the spec or config by its `output`");
-    }
-    if reports.iter().any(|r| r.get("wrong").is_some()) {
-        next.push("a committed trace the model now answers otherwise (`wrong`): an accept trace disallowed is a guard too strict, a reject trace allowed or breaking no invariant or property is a model too permissive or a property too weak. Fix the model or the code; never weaken the property, or drop the trace, to pass");
-    }
+    let mut next = advice(&reports);
     let ok = next.is_empty();
     if ok {
         next.push("nothing: every model passes; check real runs against them with `truefit model --trace <file>`");
@@ -194,6 +174,44 @@ pub fn run(
         json!({"models": reports, "tlc": tlc, "next": next.join("; ")}),
         ok,
     ))
+}
+
+/// What to do about each way a model of `reports` did not pass; none: all do.
+fn advice(reports: &[Value]) -> Vec<&'static str> {
+    let any = |r: &str| reports.iter().any(|x| x["result"] == r);
+    let mut next = Vec::new();
+    if any("fails") {
+        next.push("read each failing model's `behaviour` to where its property breaks: a bug in the design (fix the code and the model alike) or a modelling error (fix the model, never weaken the property to pass)");
+    }
+    if any("timed out") {
+        next.push("a model TLC cannot finish within its limit: make its bounds smaller (constants, a state constraint), not the limit larger");
+    }
+    if any("stalled") || reports.iter().any(|r| r.get("stalled").is_some()) {
+        next.push(STALLED);
+    }
+    if any("broken") {
+        next.push("TLC could not check a model: correct the spec or config by its `output`");
+    }
+    if reports.iter().any(|r| r.get("wrong").is_some()) {
+        next.push("a committed trace the model now answers otherwise (`wrong`): an accept trace disallowed is a guard too strict, a reject trace allowed or breaking no invariant or property is a model too permissive or a property too weak. Fix the model or the code; never weaken the property, or drop the trace, to pass");
+    }
+    next
+}
+
+/// What to do about the `result` of checking the trace `file` against `m`.
+fn trace_advice(m: &Model, file: &str, result: &Value) -> String {
+    match result.as_str() {
+        Some("allowed") => "nothing: the model allows this run".into(),
+        Some("disallowed") => format!(
+            "the run took a step the model does not allow: read `record` against `after`. When the code is right and the design changed, change the model `{}` and its coverage; when the design is right, the code has a bug there. Then `truefit model {} --trace {file}`",
+            m.spec, m.name
+        ),
+        Some("stalled") => STALLED.into(),
+        _ => format!(
+            "correct [model.trace] of `{}` so TLC can read each record (`output`), then run it again",
+            m.name
+        ),
+    }
 }
 
 /// `truefit model <name> --config <cfg> [--keep] [--limit <s>]`: model
@@ -223,15 +241,26 @@ pub fn explore(
     let (jar, installed) = tlc::install()?;
     let mut r = check_config(root, m, &jar, &text, limit)?;
     r["config"] = cfg.into();
-    let next = match r["result"].as_str() {
+    let next = if keep && r["result"] == "fails" {
+        r["kept"] = counterexample::keep(root, name, cfg, &text, limit, &r)?.into();
+        format!(
+            "commit {}: every `truefit model {name}` reruns it, and `truefit next` asks for it until it passes or is marked `not`",
+            counterexample::DIR
+        )
+    } else {
+        explore_advice(name, cfg, &r["result"])
+    };
+    let ok = r["result"] == "passes";
+    Ok((
+        json!({"model": r, "tlc": tlc::pinned(&jar, installed), "next": next}),
+        ok,
+    ))
+}
+
+/// What to do about the `result` of checking model `name` under `cfg`, unkept.
+fn explore_advice(name: &str, cfg: &str, result: &Value) -> String {
+    match result.as_str() {
         Some("passes") => format!("nothing: model {name} passes under {cfg} too"),
-        Some("fails") if keep => {
-            r["kept"] = counterexample::keep(root, name, cfg, &text, limit, &r)?.into();
-            format!(
-                "commit {}: every `truefit model {name}` reruns it, and `truefit next` asks for it until it passes or is marked `not`",
-                counterexample::DIR
-            )
-        }
         Some("fails") => format!(
             "keep the counterexample, never only write it in a comment: `truefit model {name} --config {cfg} --keep`"
         ),
@@ -239,13 +268,9 @@ pub fn explore(
             "TLC cannot finish within the limit: give it a larger `--limit`, or smaller bounds"
                 .into()
         }
+        Some("stalled") => STALLED.into(),
         _ => "TLC could not check the model under this config: correct it by its `output`".into(),
-    };
-    let ok = r["result"] == "passes";
-    Ok((
-        json!({"model": r, "tlc": tlc::pinned(&jar, installed), "next": next}),
-        ok,
-    ))
+    }
 }
 
 /// How TLC runs on `m`: the modules beside its spec, its limit and heap.
@@ -331,9 +356,39 @@ fn check_backed(root: &Path, m: &Model, jar: &Path) -> Result<Value, Vec<Value>>
         .map(|(k, a)| counterexample::rerun(root, k, &a?))
         .collect::<Result<_, _>>()?;
     r["counterexamples"] = reruns.into();
-    let mut wrong = Vec::new();
-    for t in &accepted {
-        if t["result"] != "allowed" {
+    let reject_reports = judge(&mut r, &m.config, &accepted, rejected);
+    let brief = |ts: &[Value]| -> Vec<Value> {
+        ts.iter()
+            .map(|t| json!({"file": t["file"], "result": t["result"], "step": t["step"], "breaks": t.get("breaks")}))
+            .collect()
+    };
+    let record = json!({
+        "commit": host::git(root, &["rev-parse", "HEAD"]).map(|c| c.trim().to_string()),
+        "date": date::today(),
+        "inputs": inputs(root, m),
+        "result": r["result"],
+        "traces": {"accept": brief(&accepted), "reject": brief(&reject_reports)},
+    });
+    host::save(root, &record_file(&m.name), &record)?;
+    Ok(r)
+}
+
+/// Judges a model's report `r` by its committed traces' answers, each reject
+/// trace's against the model and against the invariants of `config`: one that
+/// answers otherwise is `wrong` and fails the model; one that `stalled`
+/// answered nothing, so a model that passes is stalled with it. Answers the
+/// reject traces' reports.
+fn judge(
+    r: &mut Value,
+    config: &str,
+    accepted: &[Value],
+    rejected: Vec<(Value, Value)>,
+) -> Vec<Value> {
+    let (mut wrong, mut stalled) = (Vec::new(), Vec::new());
+    for t in accepted {
+        if t["result"] == "stalled" {
+            stalled.push(t["file"].clone());
+        } else if t["result"] != "allowed" {
             wrong.push(format!(
                 "accept trace {} is {}{}: the model no longer allows this run",
                 t["file"].as_str().unwrap_or(""),
@@ -345,21 +400,24 @@ fn check_backed(root: &Path, m: &Model, jar: &Path) -> Result<Value, Vec<Value>>
     let mut reject_reports = Vec::new();
     for (mut t, inv) in rejected {
         let file = t["file"].as_str().unwrap_or("").to_string();
+        if t["result"] == "stalled" || inv["result"] == "stalled" {
+            stalled.push(t["file"].clone());
+        }
         if t["result"] == "allowed" {
             wrong.push(format!(
                 "reject trace {file} is allowed: the model is too permissive"
             ));
-        } else if t["result"] != "disallowed" {
+        } else if t["result"] != "disallowed" && t["result"] != "stalled" {
             wrong.push(format!(
                 "reject trace {file} is {}",
                 t["result"].as_str().unwrap_or("")
             ));
         }
         match inv["result"].as_str() {
-            Some("breaks") => {}
+            Some("breaks" | "stalled") => {}
             Some("holds") => wrong.push(format!(
                 "reject trace {file} breaks none of {}'s invariants or properties: the property is too weak to catch it",
-                m.config
+                config
             )),
             other => wrong.push(format!(
                 "reject trace {file}: its invariants' check is {}{}",
@@ -379,20 +437,13 @@ fn check_backed(root: &Path, m: &Model, jar: &Path) -> Result<Value, Vec<Value>>
         }
         r["wrong"] = wrong.into();
     }
-    let brief = |ts: &[Value]| -> Vec<Value> {
-        ts.iter()
-            .map(|t| json!({"file": t["file"], "result": t["result"], "step": t["step"], "breaks": t.get("breaks")}))
-            .collect()
-    };
-    let record = json!({
-        "commit": host::git(root, &["rev-parse", "HEAD"]).map(|c| c.trim().to_string()),
-        "date": date::today(),
-        "inputs": inputs(root, m),
-        "result": r["result"],
-        "traces": {"accept": brief(&accepted), "reject": brief(&reject_reports)},
-    });
-    host::save(root, &record_file(&m.name), &record)?;
-    Ok(r)
+    if !stalled.is_empty() {
+        if r["result"] == "passes" {
+            r["result"] = "stalled".into();
+        }
+        r["stalled"] = stalled.into();
+    }
+    reject_reports
 }
 
 /// One check of a model's: TLC's, or a trace's.
@@ -560,10 +611,10 @@ fn check_with(
         ..bounds(root, m)
     };
     let t = tlc::run(jar, &bounds, work, cfg, spec)?;
-    let mut r = json!({"name": m.name, "spec": m.spec, "seconds": t.seconds, "limit": limit});
+    let mut r = json!({"name": m.name, "spec": m.spec, "seconds": t.seconds, "cpu_seconds": tlc::hundredths(t.cpu), "limit": limit});
     let read = t.read;
-    if t.exit.is_none() {
-        r["result"] = "timed out".into();
+    if let Err(result) = t.end {
+        r["result"] = result.into();
     } else if t.completed {
         r["result"] = "passes".into();
     } else if let Some(error) = read.error.filter(|_| !read.behaviour.is_empty()) {
@@ -573,11 +624,11 @@ fn check_with(
         r["behaviour"] = read.behaviour.into();
     } else {
         r["result"] = "broken".into();
-        r["exit"] = t.exit.map(|e| e.to_string()).into();
+        r["exit"] = t.end.ok().map(|e| e.to_string()).into();
     }
     r["states"] = read.states.into();
     r["depth"] = read.depth.into();
-    if r["result"] == "broken" || r["result"] == "timed out" {
+    if r["result"] == "broken" || t.end.is_err() {
         r["output"] = tlc::tail(&t.output).into();
     }
     Ok(r)
@@ -720,20 +771,25 @@ fn check_trace(
         .and_then(|e| (e.strip_prefix("Invariant ")).or_else(|| e.strip_prefix("Action property ")))
         .and_then(|e| e.strip_suffix(" is violated."));
     // TLC names no temporal property it finds violated: each is run alone, to name the first.
-    let mut property = None;
+    let (mut property, mut end, mut cpu) = (None, t.end, t.cpu);
     if read.error.as_deref() == Some(TEMPORAL) {
         for p in &properties {
-            if run(&[], std::slice::from_ref(p))?.read.error.as_deref() == Some(TEMPORAL) {
+            let alone = run(&[], std::slice::from_ref(p))?;
+            cpu += alone.cpu;
+            if alone.read.error.as_deref() == Some(TEMPORAL) {
                 property = Some(p.as_str());
+                break;
+            }
+            if alone.end.is_err() {
+                end = alone.end;
                 break;
             }
         }
     }
     let seconds = tlc::hundredths(start.elapsed());
-    let mut r =
-        json!({"file": file, "model": m.name, "records": records.len(), "seconds": seconds});
-    if t.exit.is_none() {
-        r["result"] = "timed out".into();
+    let mut r = json!({"file": file, "model": m.name, "records": records.len(), "seconds": seconds, "cpu_seconds": tlc::hundredths(cpu)});
+    if let Err(result) = end {
+        r["result"] = result.into();
         r["output"] = tlc::tail(&t.output).into();
     } else if let (Against::Next, Some("TruefitUnfinished")) = (against, violated) {
         r["result"] = "allowed".into();
@@ -762,7 +818,7 @@ fn check_trace(
             .map_or(Value::Null, |i| records[i].clone());
     } else {
         r["result"] = "broken".into();
-        r["exit"] = t.exit.map(|e| e.to_string()).into();
+        r["exit"] = end.ok().map(|e| e.to_string()).into();
         r["error"] = read.error.into();
         r["output"] = tlc::tail(&t.output).into();
     }
@@ -976,9 +1032,52 @@ mod tests {
         assert_eq!(faults[0]["fix"], format!("name a [[model]] of {CONFIG}"));
     }
 
-    /// A limit of 0, which truefit.toml cannot declare: TLC is killed as it starts.
+    /// A run the backstop ended is no pass and no failure of the model's, and
+    /// asks for no smaller bounds, be it TLC's own check or a trace's.
     #[test]
-    fn a_trace_tlc_cannot_finish_within_the_limit_is_timed_out_not_broken() {
+    fn a_stalled_check_is_never_a_pass_and_blames_neither_the_model_nor_its_bounds() {
+        let t = |file: &str, result: &str| json!({"file": file, "result": result});
+        for (own, accept, reject, invariants) in [
+            ("stalled", "allowed", "disallowed", "breaks"),
+            ("passes", "stalled", "disallowed", "breaks"),
+            ("passes", "allowed", "stalled", "breaks"),
+            ("passes", "allowed", "disallowed", "stalled"),
+        ] {
+            let mut r = json!({"result": own});
+            let rejected = vec![(t("r", reject), t("r", invariants))];
+            judge(&mut r, "M.cfg", &[t("a", accept)], rejected);
+            assert_eq!(r["result"], "stalled", "{r:#}");
+            assert_eq!(r.get("wrong"), None, "{r:#}");
+            assert_eq!(advice(&[r]), [STALLED]);
+        }
+        // Beside a trace that is wrong, the model fails, and both are said.
+        let mut r = json!({"result": "passes"});
+        judge(
+            &mut r,
+            "M.cfg",
+            &[t("a", "stalled"), t("b", "disallowed")],
+            vec![],
+        );
+        assert_eq!(
+            (&r["result"], &r["stalled"]),
+            (&"fails".into(), &json!(["a"]))
+        );
+        assert_eq!(advice(&[r]).len(), 3);
+        // Nor does a trace's or another config's own check.
+        let m: Model =
+            toml::from_str("name = \"m\"\nspec = \"M.tla\"\nconfig = \"M.cfg\"\n").unwrap();
+        assert_eq!(trace_advice(&m, "a", &"stalled".into()), STALLED);
+        assert_eq!(explore_advice("m", "D.cfg", &"stalled".into()), STALLED);
+        assert!(!STALLED.contains("bounds"));
+        // Nor is a run the model disallows told to correct the mapping.
+        let disallowed = trace_advice(&m, "a", &"disallowed".into());
+        assert!(disallowed.contains("a step the model does not allow"));
+    }
+
+    /// A limit of 0, which truefit.toml cannot declare: TLC is killed as it
+    /// starts, by whichever bound sees it first (`tlc` holds which is which).
+    #[test]
+    fn a_trace_tlc_is_killed_on_is_timed_out_or_stalled_not_broken() {
         let root = crate::host::scratch().unwrap();
         for (file, text) in [
             ("M.tla", "---- MODULE M ----\nVARIABLE x\n====\n"),
@@ -992,7 +1091,8 @@ mod tests {
                 .unwrap();
         let jar = root.join("none.jar");
         let t = check_trace(&root, &m, &jar, "run.jsonl", Against::Next).unwrap();
-        assert_eq!(t["result"], "timed out", "{t:#}");
+        let killed = ["timed out", "stalled"].contains(&t["result"].as_str().unwrap());
+        assert!(killed, "{t:#}");
         assert!(t["output"].is_string(), "{t:#}");
         assert_eq!(t.get("step"), None, "no step is blamed: {t:#}");
     }
