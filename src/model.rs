@@ -1069,6 +1069,9 @@ mod tests {
         assert_eq!(trace_advice(&m, "a", &"stalled".into()), STALLED);
         assert_eq!(explore_advice("m", "D.cfg", &"stalled".into()), STALLED);
         assert!(!STALLED.contains("bounds"));
+        // Nor is a run the model disallows told to correct the mapping.
+        let disallowed = trace_advice(&m, "a", &"disallowed".into());
+        assert!(disallowed.contains("a step the model does not allow"));
     }
 
     /// A limit of 0, which truefit.toml cannot declare: TLC is killed as it
