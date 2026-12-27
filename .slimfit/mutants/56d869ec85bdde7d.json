@@ -1,0 +1,23 @@
+{
+  "tree": "e5504780c4c74b81015ba2945af3d11893353d8e+d1fba762150c532c",
+  "picker": "claude-code:acf4f583675f09b6c:claude-opus-5-6",
+  "author": "claude-code:19169a2d-dbd6-4730-9ec3-e508f14cade9:claude-opus-5-6",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/model.rs:377:26: replace == with != in check_backed",
+        "why": "The change's one decision is whether the old record says the same of the same inputs; flipped, a run with some keys equal still saves as before, so only an identical rerun or a first run can notice it.",
+        "outcome": "killed",
+        "first_outcome": "killed",
+        "killed_by": [
+          "truefit::cli::a_model_holds_its_committed_traces_an_accept_allowed_and_a_reject_that_breaks_the_promise",
+          "truefit::cli::a_models_checks_run_at_most_the_bound_at_once_and_answer_as_one_at_a_time",
+          "truefit::cli::a_reject_trace_breaks_a_leads_to_property_at_its_end_and_an_action_property_at_its_step",
+          "truefit::cli::model_checks_the_sample_with_the_pinned_tlc_two_at_once_each_in_its_own_temp_dir_and_names_a_broken_property",
+          "truefit::cli::promises_are_checked_and_reached_unreached_unchecked_or_kept"
+        ]
+      }
+    ]
+  },
+  "added_lines": 8
+}
