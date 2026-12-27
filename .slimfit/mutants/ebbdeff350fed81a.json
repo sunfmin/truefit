@@ -1,0 +1,65 @@
+{
+  "tree": "f3caa4112db8871de5825c1089c7cb56a925c756+d1fba762150c532c",
+  "picker": "claude-code:a1ca3eca7c1b0e79d:claude-opus-5-6",
+  "author": "codex:ringmaster-14:gpt-6.3-astra",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/next.rs:63:39: replace && with || in plan",
+        "why": "Lets any non-empty path past the trim and separator guards; only one odd path in the plan test can notice.",
+        "outcome": "killed",
+        "first_outcome": "killed",
+        "killed_by": [
+          "truefit::cli::next_plan_gives_each_task_in_ringmaster_format_or_nothing"
+        ]
+      },
+      {
+        "name": "src/next.rs:63:57: replace && with || in plan",
+        "why": "Lets a trimmed path holding a comma or newline into the files header, the injection this filter exists to stop.",
+        "outcome": "killed",
+        "first_outcome": "killed",
+        "killed_by": [
+          "truefit::cli::next_plan_gives_each_task_in_ringmaster_format_or_nothing"
+        ]
+      },
+      {
+        "name": "src/kept.rs:211:8: delete ! in passed",
+        "why": "Swaps retired checkout#N references with GitHub ones, deciding which expire at once and which are looked up.",
+        "outcome": "killed",
+        "first_outcome": "killed",
+        "killed_by": [
+          "truefit::cli::a_kept_promise_is_unchecked_once_its_issue_closes_and_kept_while_it_cannot_be_read"
+        ]
+      },
+      {
+        "name": "src/kept.rs:232:5: replace issue -> bool with true",
+        "why": "Accepts any malformed reference; the new regex is held only by the few bad-issue cases that exit 2.",
+        "outcome": "killed",
+        "first_outcome": "killed",
+        "killed_by": [
+          "truefit::cli::a_kept_end_is_declared_rightly_or_exits_2",
+          "truefit::cli::a_why_end_is_declared_rightly_or_exits_2"
+        ]
+      },
+      {
+        "name": "src/kept.rs:143:12: delete ! in why_faults",
+        "why": "why_until validates issues at its own call site, apart from kept_until_issue, so its tests must hold both valid and invalid ones.",
+        "outcome": "killed",
+        "first_outcome": "killed",
+        "killed_by": [
+          "truefit::cli::a_kept_promise_is_unchecked_once_its_issue_closes_and_kept_while_it_cannot_be_read"
+        ]
+      },
+      {
+        "name": "src/kept.rs:244:9: delete match arm (true, Some(\"OPEN\")) in closed",
+        "why": "An open issue would become an unreadable state: the promise stays kept either way, so only the absence of a note tells them apart.",
+        "outcome": "killed",
+        "first_outcome": "killed",
+        "killed_by": [
+          "truefit::cli::a_kept_promise_is_unchecked_once_its_issue_closes_and_kept_while_it_cannot_be_read"
+        ]
+      }
+    ]
+  },
+  "added_lines": 84
+}
