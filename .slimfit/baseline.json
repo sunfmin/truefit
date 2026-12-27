@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 5008,
-      "test_lines": 5319,
-      "tests": 109,
+      "prod_lines": 5181,
+      "test_lines": 5429,
+      "tests": 114,
       "failures": 0,
       "test_seconds": 0.012,
-      "covered_lines": 3992,
+      "covered_lines": 4060,
       "uncovered_lines": 0
     }
   },
@@ -17,6 +17,13 @@
       "from": 0.0,
       "to": 1.0,
       "reason": "tlc.rs run: elapsed > limit to >= differs only where the clock reads the limit to the nanosecond, and then by one 20 ms poll: no test can tell them apart, and the comparison is needed."
+    },
+    {
+      "suite": "rust",
+      "metric": "survived_mutants",
+      "from": 0.0,
+      "to": 2.0,
+      "reason": "truefit#143: the two survivors are in cpu_time's Linux and Windows versions, which a gate on macOS does not compile, so no test here can reach them"
     }
   ],
   "kept": [
@@ -49,12 +56,6 @@
       "test": "truefit::bin/truefit::promise::tests::words_match_whole_and_in_any_case",
       "hash": "37d98e422611b2ee",
       "reason": "Its 10 has_any cases (whole-word English, any case, hyphen-joined words, CJK substring matches and non-matches) and 2 same_name asserts are checked by no other test; the other_test only runs this code on the way to a stale-model task and asserts none of these outcomes. A merge would fold a pure table into a git-repo integration test in another crate target, hiding which behaviour failed."
-    },
-    {
-      "suite": "rust",
-      "test": "truefit::cli::a_model_past_its_limit_is_timed_out",
-      "hash": "fb744cd455104c14",
-      "reason": "Its assertions (exit 1, result 'timed out', output string, killed under 10s, next names smaller bounds) check a TLC run killed at its limit on its own Count spec; the symmetry test checks a passing run's state count. Setups conflict: one model cannot both time out and pass."
     },
     {
       "suite": "rust",
@@ -445,33 +446,6 @@
   "kept_spans": [
     {
       "suite": "rust",
-      "file": "src/model.rs",
-      "start": 539,
-      "end": 543,
-      "function": "check_config (closure)",
-      "hash": "a73ddfc6a5cfe4b2",
-      "reason": "The fault for a failed write of the spec copy and config into the scratch directory check_config just made: only the host fails it (disk full, temp dir removed mid-run); no fast test can make a fresh directory unwritable without injecting the filesystem, and reaching check_config needs the installed TLC jar; dropping it would leave a panic or a lost error."
-    },
-    {
-      "suite": "rust",
-      "file": "src/model.rs",
-      "start": 332,
-      "end": 332,
-      "function": "check_backed (closure)",
-      "hash": "52133ff79117ff7d",
-      "reason": "The error path of rerunning a kept counterexample: it is taken only when check_config's host faults (the scratch write above) or saving the counterexample's record fails on the host; reaching it needs a real TLC run plus an unwritable record or temp directory, which a fast test cannot make portably; dropping the ? would lose the fault."
-    },
-    {
-      "suite": "rust",
-      "file": "src/model.rs",
-      "start": 707,
-      "end": 711,
-      "function": "check_trace (closure)",
-      "hash": "82941f343a88e3e0",
-      "reason": "The fault for a failed write of TruefitTrace.tla/.cfg into the scratch directory tlc::workdir just made inside check_trace's run closure: only the host fails it (disk full, temp dir removed mid-run); no fast test can make a fresh directory unwritable without injecting the filesystem, and reaching check_trace needs the installed TLC jar; the sibling span in check_config (539-543) is kept for the same reason; dropping it would leave a panic or a lost error."
-    },
-    {
-      "suite": "rust",
       "file": "src/glob.rs",
       "start": 73,
       "end": 73,
@@ -496,8 +470,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 13,
-      "test_seconds": 35.497
+      "uncovered_lines": 16,
+      "test_seconds": 34.772
     }
   }
 }

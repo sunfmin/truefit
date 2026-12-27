@@ -1,0 +1,45 @@
+{
+  "tree": "9f744a335bb52fd0705d04d2b9d94213a55b6f3c+d1fba762150c532c",
+  "picker": "codex:01a2b527-d3c7-7790-a1c7-6b74445af40e:default",
+  "author": "claude-code:633f0fbc-cd85-5663-929d-1d3814839f28:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/host.rs:303:13: replace || with && in cpu_time",
+        "why": "A successful clock lookup would skip reading CPU time, leaving Linux runs dependent on the wall-clock backstop.",
+        "outcome": "survived",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "src/host.rs:329:60: replace << with >> in cpu_time",
+        "why": "Discarding the Windows FILETIME high word silently undercounts CPU usage once a counter exceeds 429 seconds.",
+        "outcome": "survived",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "src/model.rs:631:32: replace || with && in check_with",
+        "why": "Broken and killed model runs would lose their diagnostic output, while the replacement timeout test checks only trace output.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/model.rs:779:44: replace == with != in check_trace",
+        "why": "A temporal property rerun could blame the first property that succeeds, obscuring which property actually failed.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/model.rs:205:9: delete match arm Some(\"disallowed\") in trace_advice",
+        "why": "A disallowed trace would receive configuration-error advice despite retaining the correct verdict, and the new advice test covers only stalls.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "src/model.rs:981: a_trace_tlc_cannot_finish_within_the_limit_is_timed_out_not_broken"
+    ]
+  },
+  "added_lines": 197
+}
