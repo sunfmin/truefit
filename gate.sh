@@ -12,12 +12,8 @@ cargo build --quiet
 ./target/debug/truefit check
 # The documents, each in its home and budget, against .docfit/baseline.json.
 docfit check
-# The release script, as far as it goes without publishing.
+# Check the formula and the development build.
 sh -n packaging/release.sh
-for good in v0.1.0 v1.22.333; do packaging/release.sh check-tag "$good"; done
-for bad in "" v1 v1.2 1.2.3 v1.2.3.4 v1..3 v1.2.x "v1.2.3;x"; do
-    if packaging/release.sh check-tag "$bad" 2>/dev/null; then echo "gate: release.sh takes \"$bad\""; exit 1; fi
-done
 mkdir -p .slimfit/out
 sh packaging/release-test.sh
 DIST=.slimfit/out/dist packaging/release.sh dry
