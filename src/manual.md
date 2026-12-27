@@ -992,9 +992,8 @@ Its decisions, in `docs/adr/`, the newest last:
   what truefit is and is not.
 - `0002-a-promise-registry-ties-each-promise-to-its-check-up-a-fixed-ladder.md`:
   `truefit promise` and its ladder.
-- `0003-releases-are-signed-and-notarized-by-the-taps-workflow.md`: the
-  release, below; it follows slimfit's ADR 0013 and adds only what is
-  truefit's.
+- `0003-releases-are-signed-and-notarized-by-the-taps-workflow.md` was
+  superseded by ADR 0007.
 - `0004-truefit-check-is-the-gates-one-step-and-finds-stand-ins-by-default.md`:
   `truefit check`, its default stand-in places, and its cost against the
   gate it replaces.
@@ -1003,10 +1002,14 @@ Its decisions, in `docs/adr/`, the newest last:
   `next` report it.
 - `0006-a-contract-names-the-machine-that-verifies-it-and-the-user-says-how-to-reach-it.md`:
   targets, `--on` and `--there`, and what never connects to one.
+- `0007-sendoff-releases-truefit.md` describes the release process.
 
-Its release, `packaging/release.sh`, which with no command prints its usage
-and exits 2. It signs nothing and takes no secret: the tap
-sunfmin/homebrew-tap signs, notarizes and publishes.
+Only when the owner asks for a release, run `sendoff plan truefit`.
+Review the version, commits and any refusals, then run `sendoff run <plan id>`.
+The tap sunfmin/homebrew-tap signs, notarizes and publishes.
+
+`packaging/release.sh` builds without credentials. With no command it
+prints its usage and exits 2.
 
 - `build vX.Y.Z <outdir>`: builds `aarch64-apple-darwin` and
   `x86_64-apple-darwin` with the version stamped (`TRUEFIT_RELEASE`, read
@@ -1019,29 +1022,12 @@ sunfmin/homebrew-tap signs, notarizes and publishes.
   `binary` or `parses a command`, or ends with a period. The formula's
   first line is `# audience: agent` exactly when the repo holds
   `skills/truefit/SKILL.md`, truefit's agent skill.
-- Run `packaging/release.sh cut vX.Y.Z` only when the owner requests a
-  release. It builds, tags HEAD on origin, runs `gh workflow run release.yml -R
-  sunfmin/homebrew-tap -f repo=truefit -f tag=vX.Y.Z`, and waits for that run,
-  at most `RELEASE_WAIT_LIMIT` seconds from its start (2400), polling every
-  `RELEASE_POLL` seconds (5 for the run to appear, 15 for it to end). It needs
-  only `gh` logged in as a user who may push truefit and dispatch the tap's
-  workflow. A failing `gh` poll is tried again; a run with a job GitHub never
-  gave a runner, and none that ran and failed, is dispatched again on the same
-  tag, within the limit; any other red run fails the cut, its annotations and
-  failed log printed. A cut that fails exits 1, or 75 when it gives up at the
-  limit only because GitHub gave no runner (a job of its last run had none, and
-  none that ran failed or is still running). Success keeps the tag on origin.
-  On failure the script cancels any unfinished run before removing the tag
-  it pushed. It preserves a tag already on HEAD and refuses one on another
-  commit.
-- `check-tag vX.Y.Z`: exits 0 if `cut` would take the version, 2 if not.
 - `dry`: the build at the development form, `X.Y.Z+<commits>.g<commit>[.dirty]`,
   its formula checked; publishes nothing. `DIST` names another directory
   than `dist/`.
 
-What the gate (`gate.sh`) checks of it, publishing nothing: `check-tag` on
-good and bad tags; `packaging/release-test.sh`, the cut above with `gh`,
-`cargo`, `lipo` and `rustup` faked, origin a bare repo, and an environment
-of `PATH` and `HOME` only, then the formula's `desc` and marker, and `dry`
-refusing bad descs; `dry`; and a clone made with `--no-tags`, whose
-`truefit --version` must be the development form.
+The gate runs `sendoff check` to verify the release build and formula
+offline. `packaging/release-test.sh` checks the formula's description
+and audience marker with stand-ins for `cargo`, `lipo` and `rustup`.
+The gate also checks the development version with `dry` and in a clone
+made with `--no-tags`.

@@ -55,27 +55,9 @@ check = ["test a_candidate_marked_a_promise_fails_until_registered_and_readmes_a
 [[promise]]
 name = "only-the-tap-signs"
 says = "the signing identity and the notary key live only in sunfmin/homebrew-tap, and only its `release` workflow signs."
-source = "docs/adr/0003-releases-are-signed-and-notarized-by-the-taps-workflow.md:23"
-kept = "where secrets live and which repo has a release workflow is the repos' setup, not something a run of truefit or its cut does; release.sh signs nothing and takes no secret, which a change to it shows in review"
+source = "docs/adr/0007-sendoff-releases-truefit.md:21"
+kept = "truefit builds without credentials and cannot inspect the tap's signing secrets."
 kept_forever = true
-
-[[promise]]
-name = "cut-needs-only-gh"
-says = "A cut needs only `gh` logged in as a user who may push truefit and dispatch the tap's workflow; no tap token on the host."
-source = "docs/adr/0003-releases-are-signed-and-notarized-by-the-taps-workflow.md:53"
-check = ["test release-test.sh"] # the cut with gh faked and an environment of PATH and HOME only
-
-[[promise]]
-name = "lost-run-dispatched-again"
-says = "**A run with a job GitHub never gave a runner is dispatched again**, on the same tag, within that limit, when no job that ran failed."
-source = "docs/adr/0003-releases-are-signed-and-notarized-by-the-taps-workflow.md:42"
-check = ["test release-test.sh"] # lost whole or in its release job alone: dispatched again, one tag push; a job failed: not
-
-[[promise]]
-name = "no-runner-exits-75"
-says = "**A cut that gives up only for want of a runner exits 75**, its tag taken back, and any other failure 1, a job still running at the limit too"
-source = "docs/adr/0003-releases-are-signed-and-notarized-by-the-taps-workflow.md:45"
-check = ["test release-test.sh"] # lost or queued at the limit: 75, the tag gone; failed, cancelled or on its runner: 1
 
 [[promise]]
 name = "no-pass-from-a-partial-run"

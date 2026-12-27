@@ -1,6 +1,6 @@
 # 3. Releases are signed and notarized by the tap's workflow
 
-Status: accepted, 2026-11-22, after slimfit ADR 0013 (below).
+Status: superseded by ADR 0007. Accepted 2026-11-22.
 
 ## Context
 

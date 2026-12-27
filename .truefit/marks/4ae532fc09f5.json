@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Only when the owner asks for a release, run `sendoff plan truefit`. Review the version, commits and any refusals, then run `sendoff run <plan id>` (ADR 0007).",
+  "source": "README.md:41",
+  "why": "This instructs the person or agent making a release. truefit cannot tell who asked."
+}

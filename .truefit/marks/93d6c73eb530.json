@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "**A run with a job GitHub never gave a runner is dispatched again**, on the same tag, within that limit, when no job that ran failed.",
+  "source": "docs/adr/0003-releases-are-signed-and-notarized-by-the-taps-workflow.md:42",
+  "why": "ADR 0007 retires truefit's cut. sendoff now manages the tap workflow, its prerequisites and its retries."
+}

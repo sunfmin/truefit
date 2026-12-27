@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Only when the owner asks for a release, run `sendoff plan truefit`. Review the commits, version, order and any refusals, then run `sendoff run <plan id>`. Resume an interrupted release with the same id.",
+  "source": "docs/adr/0007-sendoff-releases-truefit.md:13",
+  "why": "This instructs the person or agent making a release. truefit cannot tell who asked."
+}

@@ -28,7 +28,7 @@ scoop install sunfmin/truefit
 Use Git Bash with `sh` on PATH for shell commands in project checks.
 
 The macOS binary is universal (Apple silicon and Intel), Developer ID
-signed and notarized (ADR 0003).
+signed and notarized (ADR 0007).
 
 ## Develop
 
@@ -36,10 +36,10 @@ signed and notarized (ADR 0003).
   `truefit next --help` for the command to start a crew.
 - The director runs `./gate.sh` once before pushing `main`. It checks
   formatting, clippy, the tests through `slimfit check`, `truefit check`,
-  `docfit check` and the release script without publishing.
-- At the owner's request, release with `packaging/release.sh cut vX.Y.Z`.
-  It builds the release, pushes the tag and runs
-  sunfmin/homebrew-tap's release workflow, which signs, notarizes and publishes
-  the formula `sunfmin/tap/truefit` (ADR 0003).
+  `docfit check` and the development build. It runs `sendoff check` to
+  verify the release build and formula offline.
+- Only when the owner asks for a release, run `sendoff plan truefit`.
+  Review the version, commits and any refusals, then run
+  `sendoff run <plan id>` (ADR 0007).
 
 The decisions are in `docs/adr/`.
