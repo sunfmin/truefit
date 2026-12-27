@@ -1387,6 +1387,19 @@ fn model_checks_the_sample_with_the_pinned_tlc_two_at_once_each_in_its_own_temp_
         Some("another run's module, half written"),
         "a TLC run wrote or deleted a module in the shared temp dir"
     );
+    // A run that finds what the record says leaves it as it is, so a gate
+    // that runs the models leaves the tree as clean as it found it.
+    let mut earlier = record.clone();
+    earlier["date"] = "2026-01-02".into();
+    earlier["commit"] = "0000000".into();
+    let earlier = format!("{earlier:#}\n");
+    std::fs::write(dir.join(".truefit/models/queue.json"), &earlier).unwrap();
+    let (code, out) = truefit_c1_in(&dir, &["model", "queue"]);
+    assert_eq!(code, Some(0), "{out:#}");
+    assert_eq!(
+        std::fs::read_to_string(dir.join(".truefit/models/queue.json")).unwrap(),
+        earlier
+    );
     // The design's bug, put in the model: a redelivered message is applied again.
     let spec = std::fs::read_to_string(dir.join("Queue.tla")).unwrap();
     std::fs::write(

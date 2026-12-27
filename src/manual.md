@@ -486,7 +486,8 @@ of them.
   the report's `stalled` names it, and a model that else passes is `stalled`.
   Each run is recorded in
   `.truefit/models/<name>.json` (`commit`, `result`, each trace's, and a
-  hash of the `inputs`: the spec, config and traces); commit it.
+  hash of the `inputs`: the spec, config and traces); commit it. A run that
+  finds the same of the same inputs leaves it as it is.
 - `truefit model [<name>] --trace <file>`: checks a run's records as a
   behaviour of the model that declares a `[model.trace]` mapping (name it
   when more than one does). The records are the file's JSON lines that have

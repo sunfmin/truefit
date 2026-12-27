@@ -317,7 +317,8 @@ fn traces(root: &Path, name: &str, kind: &str) -> Vec<String> {
 /// Checks `m` with TLC and, at once, each committed trace: an accept trace
 /// must be allowed; a reject trace disallowed, and its records must break an
 /// invariant or property of the config. Any that is not fails the model. Records the
-/// result, with the commit, in `record_file`.
+/// result, with the commit, in `record_file`, unless the record there says the
+/// same of the same inputs: a gate that runs the models leaves the tree clean.
 fn check_backed(root: &Path, m: &Model, jar: &Path) -> Result<Value, Vec<Value>> {
     let (accept, reject) = (
         traces(root, &m.name, "accept"),
@@ -369,7 +370,14 @@ fn check_backed(root: &Path, m: &Model, jar: &Path) -> Result<Value, Vec<Value>>
         "result": r["result"],
         "traces": {"accept": brief(&accepted), "reject": brief(&reject_reports)},
     });
-    host::save(root, &record_file(&m.name), &record)?;
+    let file = record_file(&m.name);
+    let last = host::read(root, &file);
+    let says_as_much = ["inputs", "result", "traces"]
+        .iter()
+        .all(|k| last[k] == record[k]);
+    if !says_as_much {
+        host::save(root, &file, &record)?;
+    }
     Ok(r)
 }
 
