@@ -462,14 +462,16 @@ of them.
 
 - `truefit model [<name>]`: checks every declared model (or one) with TLC,
   each within its `limit`. Each report has its `result` (`passes`, `fails`,
-  `timed out`, `broken`), `states` (distinct) and `depth`, and `seconds`. A
+  `timed out`, `stalled`, `broken`), `states` (distinct) and `depth`, the
+  `seconds` that passed and the `cpu_seconds` TLC used. A
   model that fails has TLC's `error` (`Invariant AppliedOnce is violated.`)
   and the `behaviour` that reaches it: each state with the `action` that
   took it there and its variables. One that is `broken` (TLC ended with no
   verdict: it could not parse or evaluate the model, ran out of its `heap`,
   or its JVM was killed by another process) has its `exit` (`exit status:
-  1`, `signal: 9 (SIGKILL)`). One `broken` or `timed out` (truefit killed it
-  at its `limit`) has the `output` TLC printed from its first error. Cheap when the bounds are small: put it in the gate. With it, at
+  1`, `signal: 9 (SIGKILL)`). One `timed out` used up its `limit`, and one
+  `stalled` met the backstop (below): truefit killed both. Each of these
+  three has the `output` TLC printed from its first error. Cheap when the bounds are small: put it in the gate. With it, at
   once, it reruns the model's committed traces (`traces`): each under
   `.truefit/traces/<name>/accept/` must be `allowed`, and each under
   `reject/` `disallowed`, its records breaking one of the config's
@@ -482,7 +484,9 @@ of them.
   not fails the model, `wrong` naming each trace: an accept trace
   disallowed is a guard too strict; a reject trace allowed is a model too
   permissive; one that breaks nothing, a property too weak. Fix the model or the code; never weaken the property,
-  or drop the trace, to pass. Each run is recorded in
+  or drop the trace, to pass. A trace whose check `stalled` answered nothing:
+  the report's `stalled` names it, and a model that else passes is `stalled`.
+  Each run is recorded in
   `.truefit/models/<name>.json` (`commit`, `result`, each trace's, and a
   hash of the `inputs`: the spec, config and traces); commit it.
 - `truefit model [<name>] --trace <file>`: checks a run's records as a
@@ -504,7 +508,7 @@ of them.
   are `truefit model`'s.
 - `truefit model <name> --config <cfg> [--keep] [--limit <seconds>]`:
   checks the model under another TLC config (deeper bounds, other
-  constants; relative to truefit.toml), within `--limit` (its own `limit`
+  constants; relative to truefit.toml), within `--limit` of CPU time (its own `limit`
   when none). The report is the model's, with the `config`. With `--keep`,
   a behaviour TLC finds breaking an invariant is a **kept counterexample**:
   written to `.truefit/counterexamples/<name>/<hash>.json` (`kept`), with
@@ -514,13 +518,21 @@ of them.
   each kept counterexample beside the committed config, within its kept
   limit, and reports each in its model's `counterexamples` (`hash`,
   `invariant`, `result`: `fails`, with TLC's `error`, or `passes`, `timed
-  out`, `broken`; `mark` and `why` when marked `not`), recording its
+  out`, `stalled`, `broken`; `mark` and `why` when marked `not`), recording its
   `last` result in its file. A kept one that fails does not fail the exit:
   the committed config's verdict stays the gate's, and `truefit next` asks
   for it (`counterexample`) until it passes or is marked `not`.
 
 It exits 0 when every model passes (or the trace is allowed, or the other
 config passes), 1 when not; a kept counterexample's result is not counted.
+
+A `limit` counts the CPU time of the `java` process, not the time that
+passes, so a busy host fails no sound model. It counts all the JVM's
+threads (its start, compiler and GC too), so on an idle host `cpu_seconds`
+can be more than `seconds`. The backstop is by the clock: a run still going
+after 10 times its `limit` is killed as `stalled`. It hung, or the host gave
+it next to no CPU: run it again, and leave the model's bounds as they are.
+Both bound each TLC run: a model's own, a trace's, a kept counterexample's.
 
 TLC is the one release truefit pins, its `tla2tools.jar` checked against
 the pinned SHA-256 (each report's `tlc` names both, and the jar). truefit
@@ -542,7 +554,7 @@ for its GC and compiler threads, and the model's `heap`. A check that panics is 
 name = "queue"             # what `truefit model <name>` names
 spec = "models/Queue.tla"  # relative to truefit.toml; modules it EXTENDS beside it
 config = "models/Queue.cfg" # TLC's config: CONSTANTS, SPECIFICATION, INVARIANT ...
-limit = 60                 # seconds TLC may take on it (default 300)
+limit = 60                 # seconds of CPU time TLC may use on it (default 300)
 heap = 1024                # MB of Java heap TLC may take on it (default 1024)
 init = "Init"              # the initial predicate and next-state action
 next = "Next"              #   a trace is checked against (these are the defaults)

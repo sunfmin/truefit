@@ -98,7 +98,7 @@ pub fn kept(root: &Path, model: &str) -> Vec<Kept> {
 }
 
 /// Records the rerun `r` of `k` as its `last`, and answers its report:
-/// `fails` (with TLC's `error`), `passes`, `timed out` or `broken`; with its
+/// `fails` (with TLC's `error`), `passes`, `timed out`, `stalled` or `broken`; with its
 /// `not` mark and why, when marked.
 pub fn rerun(root: &Path, k: &Kept, r: &Value) -> Result<Value, Vec<Value>> {
     let mut record = k.record.clone();
@@ -114,6 +114,7 @@ pub fn rerun(root: &Path, k: &Kept, r: &Value) -> Result<Value, Vec<Value>> {
         "invariant": record["invariant"],
         "result": r["result"],
         "seconds": r["seconds"],
+        "cpu_seconds": r["cpu_seconds"],
     });
     for f in ["error", "output"] {
         if let Some(v) = r.get(f) {

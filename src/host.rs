@@ -6,7 +6,7 @@ use serde_json::Value;
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Child, Command, Output, Stdio};
 use std::time::Duration;
 
 /// Writes `value` to `root/file`, or the fault that it cannot.
@@ -266,6 +266,68 @@ pub fn bounded(
         let _ = job.terminate(1);
         TimedOut
     })
+}
+
+/// The CPU time `child` itself has used so far, user and system, over all its
+/// threads; or None: it cannot be read (it ended, say).
+#[cfg(target_os = "macos")]
+#[allow(deprecated)] // libc's Mach clock, rather than one more crate for one call.
+pub fn cpu_time(child: &Child) -> Option<Duration> {
+    // SAFETY: both calls only fill the structs they are given, each of the
+    // type its flavor names; all zeroes is a value of both.
+    let (used, base) = unsafe {
+        let mut used: libc::rusage_info_v0 = std::mem::zeroed();
+        let mut base: libc::mach_timebase_info = std::mem::zeroed();
+        let read = libc::proc_pid_rusage(
+            child.id() as i32,
+            libc::RUSAGE_INFO_V0,
+            (&raw mut used).cast(),
+        );
+        if read != 0 || libc::mach_timebase_info(&mut base) != 0 {
+            return None;
+        }
+        (used, base)
+    };
+    // In ticks of the Mach clock: 125/3 ns each on Apple silicon.
+    let ticks = u128::from(used.ri_user_time + used.ri_system_time);
+    let nanos = ticks * u128::from(base.numer) / u128::from(base.denom);
+    Some(Duration::from_nanos(nanos as u64))
+}
+
+#[cfg(target_os = "linux")]
+pub fn cpu_time(child: &Child) -> Option<Duration> {
+    // SAFETY: both calls only fill the clock id and the time they are given.
+    let used = unsafe {
+        let (mut clock, mut used) = (0, std::mem::zeroed::<libc::timespec>());
+        if libc::clock_getcpuclockid(child.id() as i32, &mut clock) != 0
+            || libc::clock_gettime(clock, &mut used) != 0
+        {
+            return None;
+        }
+        used
+    };
+    Some(Duration::new(used.tv_sec as u64, used.tv_nsec as u32))
+}
+
+#[cfg(windows)]
+pub fn cpu_time(child: &Child) -> Option<Duration> {
+    use windows::Win32::Foundation::{FILETIME, HANDLE};
+    let handle = HANDLE(std::os::windows::io::AsRawHandle::as_raw_handle(child));
+    let [mut made, mut ended, mut kernel, mut user] = [FILETIME::default(); 4];
+    // SAFETY: `child` holds its handle open; the call only fills the times.
+    unsafe {
+        windows::Win32::System::Threading::GetProcessTimes(
+            handle,
+            &mut made,
+            &mut ended,
+            &mut kernel,
+            &mut user,
+        )
+    }
+    .ok()?;
+    // In units of 100 ns.
+    let units = |t: FILETIME| (u64::from(t.dwHighDateTime) << 32) | u64::from(t.dwLowDateTime);
+    Some(Duration::from_nanos((units(kernel) + units(user)) * 100))
 }
 
 #[cfg(test)]

@@ -1882,7 +1882,7 @@ fn a_counterexample_beyond_the_committed_config_is_kept_rerun_and_asked_for_unti
     // A config TLC cannot finish within the limit says so (that a real TLC is
     // killed at its limit, the past-its-limit test holds).
     let (code, out) = on_stand_in(
-        "exec sleep 60\n",
+        "while :; do :; done\n",
         &["model", "count", "--config", "Deep.cfg", "--limit", "1"],
     );
     assert_eq!(
@@ -1940,12 +1940,36 @@ fn a_counterexample_beyond_the_committed_config_is_kept_rerun_and_asked_for_unti
     );
 }
 
+/// The limit counts TLC's CPU time, not the time that passed: a TLC that gets
+/// little CPU (as on a busy host; here it sleeps) for longer than its limit
+/// still answers.
+#[test]
+fn a_model_that_gets_little_cpu_for_longer_than_its_limit_is_not_timed_out() {
+    let dir = config("model-starved", COUNT_WITHIN_1_S);
+    std::fs::write(dir.join("Count.tla"), "").unwrap();
+    std::fs::write(dir.join("Count.cfg"), "").unwrap();
+    let java = "sleep 1.2\necho 'Model checking completed. No error has been found.'\n";
+    let (code, out) = answer(
+        Command::new(env!("CARGO_BIN_EXE_truefit"))
+            .arg("model")
+            .current_dir(&dir)
+            .env("PATH", stand_in_java(&dir, java)),
+    );
+    let count = &out["models"][0];
+    assert_eq!(
+        (code, &count["result"]),
+        (Some(0), &"passes".into()),
+        "{out:#}"
+    );
+    assert!(count["seconds"].as_f64().unwrap() > 1.0, "{out:#}");
+    assert!(count["cpu_seconds"].as_f64().unwrap() < 1.0, "{out:#}");
+}
+
+const COUNT_WITHIN_1_S: &str = "[[model]]\nname = \"count\"\nspec = \"Count.tla\"\nconfig = \"Count.cfg\"\nlimit = 1\ncommit = \"x\"\ncovers = [{ action = \"Next\", file = \"c\", function = \"f\" }]\n";
+
 #[test]
 fn a_model_past_its_limit_is_timed_out() {
-    let dir = config(
-        "model-limit",
-        "[[model]]\nname = \"count\"\nspec = \"Count.tla\"\nconfig = \"Count.cfg\"\nlimit = 1\ncommit = \"x\"\ncovers = [{ action = \"Next\", file = \"c\", function = \"f\" }]\n",
-    );
+    let dir = config("model-limit", COUNT_WITHIN_1_S);
     std::fs::write(dir.join("Count.tla"), "---- MODULE Count ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = x + 1\n====\n").unwrap();
     std::fs::write(dir.join("Count.cfg"), "INIT Init\nNEXT Next\n").unwrap();
     let start = std::time::Instant::now();

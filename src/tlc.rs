@@ -6,7 +6,7 @@ use crate::fault;
 use crate::host;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 /// The one TLC truefit runs: its release and the SHA-256 of its `tla2tools.jar`.
@@ -58,14 +58,55 @@ pub fn install() -> Result<(PathBuf, bool), Vec<Value>> {
 }
 
 /// What one TLC run printed, what that says, whether it completed without
-/// an error, how long it took, and how its JVM ended (`None`: killed past
-/// its limit).
+/// an error, how long it took, the CPU time its JVM used, and how that ended.
 pub struct Run {
     pub output: String,
     pub read: Read,
     pub completed: bool,
     pub seconds: f64,
-    pub exit: Option<std::process::ExitStatus>,
+    pub cpu: Duration,
+    pub end: End,
+}
+
+/// How a run's JVM ended.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum End {
+    /// By itself, or killed by another process.
+    Exited(ExitStatus),
+    /// Killed: it used up its limit of CPU time.
+    TimedOut,
+    /// Killed: `BACKSTOP` times its limit passed before it used that up:
+    /// it hung, or the host gave it next to no CPU.
+    Stalled,
+}
+
+/// How many times its limit of CPU time a run may take by the wall clock.
+/// Well above what a busy host makes of a sound run: 8 times, seen at load 180
+/// (52 s for a model that takes 6).
+const BACKSTOP: u32 = 10;
+
+/// Waits for `child` to end, or kills it: once it has used more than `limit`
+/// of CPU time, or `BACKSTOP` times that has passed. Answers how it ended and
+/// the CPU time it had used when last seen running.
+fn watch(child: &mut Child, limit: Duration) -> std::io::Result<(End, Duration)> {
+    let (start, mut cpu) = (Instant::now(), Duration::ZERO);
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok((End::Exited(status), cpu));
+        }
+        cpu = host::cpu_time(child).unwrap_or(cpu);
+        let end = if cpu > limit {
+            End::TimedOut
+        } else if start.elapsed() > limit * BACKSTOP {
+            End::Stalled
+        } else {
+            std::thread::sleep(Duration::from_millis(20));
+            continue;
+        };
+        let _ = child.kill();
+        let _ = child.wait();
+        return Ok((end, cpu));
+    }
 }
 
 /// The pinned release and its checksum, the jar installed, and whether it
@@ -89,7 +130,7 @@ fn jvm(heap_mb: u64) -> [String; 4] {
 }
 
 /// How one TLC run is bounded: the directory of the modules a spec extends,
-/// the seconds it may take, and the MB of heap.
+/// the seconds of CPU time it may use, and the MB of heap.
 pub struct Bounds {
     pub library: PathBuf,
     pub limit: u64,
@@ -131,24 +172,15 @@ pub fn run(
         .stderr(file)
         .spawn()
         .map_err(cannot)?;
-    let exit = loop {
-        if let Some(status) = child.try_wait().map_err(cannot)? {
-            break Some(status);
-        }
-        if start.elapsed() > Duration::from_secs(bounds.limit) {
-            let _ = child.kill();
-            let _ = child.wait();
-            break None;
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    };
+    let (end, cpu) = watch(&mut child, Duration::from_secs(bounds.limit)).map_err(cannot)?;
     let output = std::fs::read_to_string(&log).unwrap_or_default();
     Ok(Run {
         read: read(&output),
         completed: output.contains("Model checking completed. No error has been found."),
         output,
         seconds: hundredths(start.elapsed()),
-        exit,
+        cpu,
+        end,
     })
 }
 
@@ -343,6 +375,31 @@ mod tests {
         assert_eq!(hundredths(Duration::from_millis(2346)), 2.35);
         assert_eq!(hundredths(Duration::from_millis(4)), 0.0);
         assert_eq!(hundredths(Duration::from_millis(6)), 0.01);
+    }
+
+    /// `watch` on the shell script `body`, within 100 ms of CPU time.
+    #[cfg(unix)]
+    fn watched(body: &str) -> (End, Duration) {
+        let mut child = Command::new("sh").args(["-c", body]).spawn().unwrap();
+        watch(&mut child, Duration::from_millis(100)).unwrap()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_run_that_uses_more_cpu_than_its_limit_is_timed_out() {
+        let (end, cpu) = watched("while :; do :; done");
+        assert_eq!(end, End::TimedOut);
+        assert!(cpu > Duration::from_millis(100), "{cpu:?}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_run_that_hangs_using_no_cpu_is_ended_by_the_backstop_as_stalled() {
+        let start = Instant::now();
+        let (end, cpu) = watched("exec sleep 60");
+        assert_eq!(end, End::Stalled);
+        assert!(cpu < Duration::from_millis(100), "{cpu:?}");
+        assert!(start.elapsed() > Duration::from_secs(1), "ended too soon");
     }
 
     #[test]
