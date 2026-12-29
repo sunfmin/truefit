@@ -18,15 +18,16 @@ sendoff checks the planned commit, pushes the tag, dispatches the tap's
 workflow and waits for it. It verifies the formula, signed archive and
 local installation. A published version keeps its tag.
 
-For macOS, the signing identity and the notary key live only in
-sunfmin/homebrew-tap, and only its `release` workflow signs. The tap
-notarizes the universal binary and publishes it alongside the Linux and
-Windows archives built by [fit.yml](https://github.com/sunfmin/homebrew-tap/blob/main/.github/workflows/fit.yml)
+Invariant: **truefit's repository never holds a signing secret.** Who
+signs, and where the keys are, is in
+[the tap's README](https://github.com/sunfmin/homebrew-tap/blob/main/.github/workflows/README.md).
+The tap has the universal macOS binary signed and notarized, and
+publishes it alongside the Linux and Windows archives built by [fit.yml](https://github.com/sunfmin/homebrew-tap/blob/main/.github/workflows/fit.yml)
 from the same tag.
 
 ## Consequences
 
-sendoff and the tap both call `packaging/release.sh build vX.Y.Z OUT`.
+sendoff and the release both run `packaging/release.sh build vX.Y.Z OUT`.
 It stamps the version from the tag via `TRUEFIT_RELEASE` and leaves
 `Cargo.toml` alone. The gate runs `sendoff check` for the release build
 and formula, and `packaging/release.sh dry` for the development version.

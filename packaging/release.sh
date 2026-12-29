@@ -1,6 +1,6 @@
 #!/bin/sh
 # sendoff and the tap call build with a version tag and an output directory.
-# The tap signs, notarizes and publishes. The gate also runs dry to check
+# The tap has it signed and notarized, and publishes it. The gate also runs dry to check
 # the development version.
 set -eu
 cd "$(dirname "$0")/.."

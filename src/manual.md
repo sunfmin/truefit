@@ -1006,7 +1006,8 @@ Its decisions, in `docs/adr/`, the newest last:
 
 Only when the owner asks for a release, run `sendoff plan truefit`.
 Review the version, commits and any refusals, then run `sendoff run <plan id>`.
-The tap sunfmin/homebrew-tap signs, notarizes and publishes.
+The tap sunfmin/homebrew-tap has the macOS binary signed and notarized,
+and publishes it.
 
 `packaging/release.sh` builds without credentials. With no command it
 prints its usage and exits 2.
